@@ -139,3 +139,172 @@ demo('INIT');
 })();
 </script>"""
     display(HTML(html.replace("WID", u).replace("'INIT'", "'" + init + "'")))
+
+
+# ---------------------------------------------------------------- Part 2 그림
+_BASE_CSS = r"""
+#WID{--fg:var(--jp-content-font-color1,var(--vscode-editor-foreground,#222));--mut:var(--jp-content-font-color2,var(--vscode-descriptionForeground,#777));
+ font-family:var(--jp-ui-font-family,var(--vscode-font-family,sans-serif));color:var(--fg);max-width:680px}
+#WID .bt{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 6px;font-size:14px}
+#WID .bt button{padding:4px 10px;min-width:34px;border:1px solid #888;border-radius:6px;background:transparent;color:var(--fg);font-size:14px;cursor:pointer}
+#WID .bt button.on{background:#D85A30;border-color:#D85A30;color:#fff}
+#WID svg text{fill:var(--fg);font-size:14px}
+#WID svg text.m{fill:var(--mut);font-size:12px}
+#WID .ro{font-size:14px;line-height:1.8}
+#WID .ro span.k{display:inline-block;min-width:110px;color:var(--mut)}
+#WID code{font-size:14px;padding:1px 6px;border-radius:4px;background:rgba(127,127,127,.15)}
+"""
+
+
+def _show(prefix, css, body, script, subs=None):
+    u = prefix + uuid.uuid4().hex[:8]
+    html = "<style>" + _BASE_CSS + css + "</style><div id=\"WID\">" + body + "</div><script>(function(){\n" \
+        + "const R=document.getElementById('WID'),NS='http://www.w3.org/2000/svg';\n" \
+        + "function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}\n" \
+        + script + "\n})();</script>"
+    html = html.replace("WID", u)
+    for k, v in (subs or {}).items():
+        html = html.replace(k, v)
+    display(HTML(html))
+
+
+def show_increment(pos=1, coin=1):
+    """+1 회로를 한 단계씩 따라간다. '틀린 순서'로 바꾸면 낮은 자리부터 처리했을 때 왜 틀리는지 보인다."""
+    pos = pos if isinstance(pos, int) and 0 <= pos < 8 else 1
+    body = r"""
+<div class="bt">칸: <span class="ps"></span></div>
+<div class="bt">coin: <button class="c0">0 (왼쪽)</button><button class="c1">1 (오른쪽)</button>
+ <span style="width:10px"></span>순서: <button class="o1">높은 자리부터 (노트북)</button><button class="o2">낮은 자리부터 (틀린 방법)</button></div>
+<div class="bt"><button class="nx">다음 단계 ▶</button><button class="al">전체 보기</button><button class="rs">처음부터</button></div>
+<svg width="100%" viewBox="0 0 680 300"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro');
+let P=POS0,C=COIN0,ORD=1,REV=0;
+const ps=R.querySelector('.ps'),pb=[];
+for(let i=0;i<8;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{P=i;REV=0;draw()};ps.appendChild(b);pb.push(b)}
+R.querySelector('.c0').onclick=()=>{C=0;REV=0;draw()};R.querySelector('.c1').onclick=()=>{C=1;REV=0;draw()};
+R.querySelector('.o1').onclick=()=>{ORD=1;REV=0;draw()};R.querySelector('.o2').onclick=()=>{ORD=2;REV=0;draw()};
+R.querySelector('.nx').onclick=()=>{REV=Math.min(3,REV+1);draw()};R.querySelector('.al').onclick=()=>{REV=3;draw()};R.querySelector('.rs').onclick=()=>{REV=0;draw()};
+const RY=[70,120,170,220],LB=['q[0] coin','q[1] 1의 자리','q[2] 2의 자리','q[3] 4의 자리'],SX=[175,325,475,625],GX=[250,400,550],NM=['','1의 자리','2의 자리','4의 자리'];
+function pv(b){return b[1]+2*b[2]+4*b[3]}
+function draw(){
+ g.innerHTML='';pb.forEach((b,i)=>b.className=i===P?'on':'');
+ R.querySelector('.c0').classList.toggle('on',C===0);R.querySelector('.c1').classList.toggle('on',C===1);
+ R.querySelector('.o1').classList.toggle('on',ORD===1);R.querySelector('.o2').classList.toggle('on',ORD===2);
+ const tg=ORD===1?[3,2,1]:[1,2,3];
+ let st=[[C,P&1,(P>>1)&1,(P>>2)&1]],fired=[];
+ tg.forEach(t=>{const b=st[st.length-1].slice();let ok=true;for(let j=0;j<t;j++)if(!b[j])ok=false;if(ok)b[t]^=1;fired.push(ok);st.push(b)});
+ LB.forEach((l,k)=>{el('text',{x:10,y:RY[k],'dominant-baseline':'central',class:k?'':'m'},g).textContent=l;
+  el('line',{x1:150,y1:RY[k],x2:650,y2:RY[k],stroke:'#888','stroke-width':0.6},g)});
+ tg.forEach((t,i)=>{const on=i<REV,x=GX[i],op=on?1:0.25,col=on?(fired[i]?'#1D9E75':'#888'):'#888';
+  const gg=el('g',{opacity:op},g);
+  el('line',{x1:x,y1:RY[0],x2:x,y2:RY[t],stroke:col,'stroke-width':1.5},gg);
+  for(let j=0;j<t;j++)el('circle',{cx:x,cy:RY[j],r:5,fill:col},gg);
+  el('rect',{x:x-15,y:RY[t]-15,width:30,height:30,rx:4,fill:on&&fired[i]?'#1D9E75':'rgba(127,127,127,.25)',stroke:col},gg);
+  const tx=el('text',{x:x,y:RY[t],'text-anchor':'middle','dominant-baseline':'central'},gg);tx.textContent='X';if(on&&fired[i])tx.style.fill='#fff';
+  el('text',{x:x,y:30,'text-anchor':'middle',class:'m'},gg).textContent=(i+1)+'. '+NM[t];});
+ st.forEach((b,s)=>{const vis=s<=REV,x=SX[s];
+  b.forEach((v,k)=>{if(!vis)return;const ch=s>0&&st[s-1][k]!==v;
+   el('rect',{x:x-13,y:RY[k]-13,width:26,height:26,rx:13,fill:ch?'#D85A30':'rgba(127,127,127,.15)',stroke:ch?'#D85A30':'#888'},g);
+   const t=el('text',{x:x,y:RY[k],'text-anchor':'middle','dominant-baseline':'central'},g);t.textContent=v;if(ch)t.style.fill='#fff'});
+  if(vis)el('text',{x:x,y:262,'text-anchor':'middle'},g).textContent='칸 '+pv(b);});
+ const fin=pv(st[3]),want=C?(P+1)%8:P;
+ let msg='';
+ if(REV===0)msg='<b>다음 단계 ▶</b>를 눌러 제어-X를 하나씩 적용해 보세요. 초록 = 조건이 맞아 뒤집음, 회색 = 조건이 안 맞아 그대로';
+ else{const i=REV-1,t=tg[i],need=[];for(let j=0;j<t;j++)need.push(j?'q['+j+']':'coin');
+  msg=(i+1)+'단계: '+(need.length===1?need[0]+'이 1이면':need.join(', ')+'이 모두 1이면')+' q['+t+']('+NM[t]+')를 뒤집기 → '+(fired[i]?'<b>조건 맞음, 뒤집음</b>':'조건 안 맞음, 그대로');}
+ let res='';
+ if(REV===3){res='<div><span class="k">결과</span>칸 '+P+' → 칸 '+fin+(C?' (원하는 답: 칸 '+want+')':' (coin이 0이라 움직이지 않아야 함)')+
+  (fin===want?' &nbsp;<b>맞음</b>':' &nbsp;<b style="color:#D85A30">틀림!</b> 낮은 자리를 먼저 바꾸는 바람에 윗자리가 본 조건이 달라졌습니다')+'</div>';}
+ ro.innerHTML='<div><span class="k">지금</span>'+msg+'</div>'+res;
+}
+draw();"""
+    _show("i", "", body, script, {"POS0": str(pos), "COIN0": "1" if coin else "0"})
+
+
+def show_mirror(start=5):
+    """거울 트릭: 비트 모두 뒤집기 → +1 → 다시 뒤집기 = −1 을 원형 트랙 위에서 보여 준다."""
+    start = start if isinstance(start, int) and 0 <= start < 8 else 5
+    body = r"""
+<div class="bt">시작 칸: <span class="ps"></span></div>
+<div class="bt"><button class="nx">다음 단계 ▶</button><button class="rs">처음부터</button></div>
+<svg width="100%" viewBox="0 0 680 320"><defs><marker id="WIDa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#D85A30" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),ps=R.querySelector('.ps'),pb=[];
+let S=START0,K=0;
+for(let i=0;i<8;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{S=i;K=0;draw()};ps.appendChild(b);pb.push(b)}
+R.querySelector('.nx').onclick=()=>{K=Math.min(3,K+1);draw()};R.querySelector('.rs').onclick=()=>{K=0;draw()};
+const CX=200,CY=150,RR=105;
+function xy(i,r){const a=(-90+22.5+45*i)*Math.PI/180;return [CX+(r||RR)*Math.cos(a),CY+(r||RR)*Math.sin(a)]}
+function b3(n){return ''+((n>>2)&1)+((n>>1)&1)+(n&1)}
+const LBL=['출발','① 비트 모두 뒤집기 (거울로)','② +1 (거울 속에서 오른쪽 한 칸)','③ 다시 뒤집기 (거울 밖으로)'];
+function draw(){
+ g.innerHTML='';pb.forEach((b,i)=>b.className=i===S?'on':'');
+ const seq=[S,7-S,(8-S)%8,(S+7)%8];
+ el('line',{x1:CX,y1:CY-RR-30,x2:CX,y2:CY+RR+30,stroke:'#888','stroke-width':1,'stroke-dasharray':'5 5'},g);
+ el('text',{x:CX,y:CY+RR+46,'text-anchor':'middle',class:'m'},g).textContent='거울 (비트 뒤집기 = 7 − 칸)';
+ for(let i=0;i<8;i++){const [x,y]=xy(i),cur=i===seq[K],vis=seq.slice(0,K).includes(i);
+  el('circle',{cx:x,cy:y,r:20,fill:cur?'#D85A30':(vis?'rgba(216,90,48,.25)':'rgba(127,127,127,.15)'),stroke:cur||vis?'#D85A30':'#888'},g);
+  const t=el('text',{x:x,y:y,'text-anchor':'middle','dominant-baseline':'central'},g);t.textContent=i;if(cur)t.style.fill='#fff';}
+ for(let k=1;k<=K;k++){const [x1,y1]=xy(seq[k-1],RR-26),[x2,y2]=xy(seq[k],RR-26);
+  if(k===2){const [a1,b1]=xy(seq[1],RR+28),[a2,b2]=xy(seq[2],RR+28);
+   el('path',{d:'M'+a1+' '+b1+' Q '+((a1+a2)/2+(a1+a2-2*CX)*0.25)+' '+((b1+b2)/2+(b1+b2-2*CY)*0.25)+' '+a2+' '+b2,fill:'none',stroke:'#D85A30','stroke-width':2,'marker-end':'url(#WIDa)'},g)}
+  else el('line',{x1:x1,y1:y1,x2:x2,y2:y2,stroke:'#D85A30','stroke-width':2,'stroke-dasharray':'6 4','marker-end':'url(#WIDa)'},g);}
+ const tx=430;
+ for(let k=0;k<4;k++){const y=70+k*50,on=k<=K;
+  el('text',{x:tx,y:y,class:on?'':'m',opacity:on?1:0.4},g).textContent=LBL[k];
+  el('text',{x:tx,y:y+20,class:'m',opacity:on?1:0.4},g).textContent='칸 '+seq[k]+'  ('+b3(seq[k])+')';}
+ ro.innerHTML=K<3?'<div><span class="k">지금</span>'+LBL[K]+': 칸 '+seq[K]+' <code>'+b3(seq[K])+'</code>. <b>다음 단계 ▶</b>를 눌러 보세요</div>':
+  '<div><span class="k">결과</span>칸 '+S+' → 칸 '+seq[3]+' = '+S+' − 1'+(S===0?' (원형 트랙이라 0 − 1 = 7)':'')+'. 거울 속에서 오른쪽 한 칸은 거울 밖에서 왼쪽 한 칸입니다</div>';
+}
+draw();"""
+    _show("m", "", body, script, {"START0": str(start)})
+
+
+def show_walk_paths(target=5):
+    """4번 칸, coin |0⟩에서 3걸음. 고른 칸에 도착하는 모든 길과 그 화살표(+/−)를 보여 준다.
+
+    같은 칸에 '같은 쪽에서 들어온' 길끼리 화살표가 더해진다 (마지막 coin이 같은 길끼리).
+    """
+    target = target if target in (1, 3, 5, 7) else 5
+    body = r"""
+<div class="bt">3걸음 뒤 도착 칸: <button data-t="1">1</button><button data-t="3">3</button><button data-t="5">5</button><button data-t="7">7</button></div>
+<svg width="100%" viewBox="0 0 680 320"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),tb=[...R.querySelectorAll('button[data-t]')];
+let T=TARGET0;
+tb.forEach(b=>b.onclick=()=>{T=+b.dataset.t;draw()});
+const X=p=>100+(p-1)*80,Y=t=>40+t*70;
+const paths=[];for(let m=0;m<8;m++){const d=[(m>>2)&1,(m>>1)&1,m&1];let p=4,pos=[4],sg=1,prev=0;
+ d.forEach(c=>{if(prev===1&&c===1)sg=-sg;prev=c;p+=c?1:-1;pos.push(p)});paths.push({d,pos,sg,end:p,last:d[2]})}
+function draw(){
+ g.innerHTML='';tb.forEach(b=>b.className=+b.dataset.t===T?'on':'');
+ for(let t=0;t<4;t++)el('text',{x:20,y:Y(t),'dominant-baseline':'central',class:'m'},g).textContent=t+'걸음';
+ for(let t=0;t<3;t++)for(let p=4-t;p<=4+t;p+=2)for(const q of[p-1,p+1])el('line',{x1:X(p),y1:Y(t),x2:X(q),y2:Y(t+1),stroke:'#888','stroke-width':0.6,opacity:0.5},g);
+ const sel=paths.filter(o=>o.end===T);
+ sel.forEach((o,k)=>{const off=(k-(sel.length-1)/2)*6;
+  el('polyline',{points:o.pos.map((p,t)=>(X(p)+off)+','+Y(t)).join(' '),fill:'none',stroke:o.sg>0?'#D85A30':'#378ADD','stroke-width':3,'stroke-dasharray':o.sg>0?'':'7 5','stroke-linejoin':'round',opacity:0.9},g)});
+ for(let t=0;t<4;t++)for(let p=4-t;p<=4+t;p+=2){const hit=t===3&&p===T;
+  el('circle',{cx:X(p),cy:Y(t),r:hit?15:11,fill:hit?'#D85A30':'var(--jp-layout-color1,var(--vscode-editor-background,#fff))',stroke:'#888'},g);
+  const tx=el('text',{x:X(p),y:Y(t),'text-anchor':'middle','dominant-baseline':'central',class:hit?'':'m'},g);tx.textContent=p;if(hit)tx.style.fill='#fff';}
+ const q={},c={};paths.forEach(o=>{c[o.end]=(c[o.end]||0)+1;q[o.end]=q[o.end]||[0,0];q[o.end][o.last]+=o.sg});
+ [1,3,5,7].forEach(p=>{const pr=(q[p][0]**2+q[p][1]**2)/8;el('text',{x:X(p),y:Y(3)+38,'text-anchor':'middle'},g).textContent=(pr*100)+'%';
+  el('text',{x:X(p),y:Y(3)+56,'text-anchor':'middle',class:'m'},g).textContent='고전 '+(c[p]/8*100)+'%'});
+ const mv=o=>o.d.map(x=>x?'→':'←').join(' ');
+ const chip=s=>'<code style="color:'+(s>0?'#D85A30':'#378ADD')+'">'+(s>0?'+':'−')+'</code>';
+ let h='<div><span class="k">읽는 법</span>길 하나에 화살표 하나(+ 실선, − 점선). 오른쪽으로 연달아 걸을 때마다(→ →) 화살표가 뒤집힙니다 (H의 − 부호)</div>';
+ let tot=0;
+ [[1,'왼쪽에서 들어온 길 (마지막 걸음 →)'],[0,'오른쪽에서 들어온 길 (마지막 걸음 ←)']].forEach(([L,name])=>{
+  const ps=sel.filter(o=>o.last===L);if(!ps.length)return;const s=ps.reduce((a,o)=>a+o.sg,0),pr=s*s/8;tot+=pr;
+  h+='<div><span class="k">'+name+'</span>'+ps.map(o=>mv(o)+' '+chip(o.sg)).join(' &nbsp; ')+
+   ' &nbsp;⇒ 합 '+(s>0?'+':s<0?'−':'')+Math.abs(s)+(s===0?' → <b>지워짐 (0%)</b>':' → '+s*s+'/8 = '+(pr*100)+'%')+'</div>'});
+ h+='<div><span class="k">이 칸의 확률</span><b>'+(tot*100)+'%</b> &nbsp; (고전이라면 길 '+sel.length+'개 / 8 = '+(sel.length/8*100)+'%)</div>';
+ h+='<div><span class="k">규칙</span>같은 칸에, 같은 쪽에서 들어온 길끼리만 화살표가 더해집니다</div>';
+ ro.innerHTML=h;
+}
+draw();"""
+    _show("w", "", body, script, {"TARGET0": str(target)})
