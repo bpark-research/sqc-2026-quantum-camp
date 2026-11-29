@@ -65,3 +65,77 @@ set(N0);
 })();
 </script>"""
     display(HTML(html.replace("WID", u).replace("N0", str(int(n)))))
+
+
+def show_coin_arrows(steps=()):
+    """coin 큐비트의 두 진폭을 화살표로 보여 준다. H, S, X, Z 버튼으로 게이트를 걸어 본다.
+
+    화살표 길이의 제곱 = 측정 확률, 화살표 방향 = 위상.
+    steps에 게이트 이름을 주면 그 상태에서 시작한다. 예: show_coin_arrows("HS")
+    """
+    u = "c" + uuid.uuid4().hex[:8]
+    init = "".join(g for g in str(steps).upper() if g in "HSXZ")
+    html = r"""
+<style>
+#WID{--fg:var(--jp-content-font-color1,var(--vscode-editor-foreground,#222));--mut:var(--jp-content-font-color2,var(--vscode-descriptionForeground,#777));
+ font-family:var(--jp-ui-font-family,var(--vscode-font-family,sans-serif));color:var(--fg);max-width:680px}
+#WID .gb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 6px;font-size:14px}
+#WID .gb button{padding:4px 12px;border:1px solid #888;border-radius:6px;background:transparent;color:var(--fg);font-size:14px;cursor:pointer}
+#WID .gb button.g{min-width:42px;font-family:var(--jp-code-font-family,monospace)}
+#WID svg text{fill:var(--fg);font-size:14px}
+#WID svg text.m{fill:var(--mut);font-size:12px}
+#WID .ro{font-size:14px;line-height:1.9}
+#WID .ro span.k{display:inline-block;min-width:90px;color:var(--mut)}
+#WID code{font-size:14px;padding:1px 6px;border-radius:4px;background:rgba(127,127,127,.15)}
+</style>
+<div id="WID">
+ <div class="gb">게이트: <button class="g">H</button><button class="g">S</button><button class="g">X</button><button class="g">Z</button>
+  <span style="width:10px"></span><button class="rs">처음으로</button><button class="d1">H → H</button><button class="d2">H → S → H</button></div>
+ <svg width="100%" viewBox="0 0 680 270"><defs><marker id="WIDah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+  <path d="M2 1L8 5L2 9" fill="none" stroke="#D85A30" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g class="clk"></g></svg>
+ <div class="ro"></div>
+</div>
+<script>
+(function(){
+const R=document.getElementById('WID'),NS='http://www.w3.org/2000/svg',R2=Math.SQRT2,clk=R.querySelector('.clk'),ro=R.querySelector('.ro');
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const C=[[170,115],[510,115]],T=['|0⟩ 왼쪽','|1⟩ 오른쪽'],A=[],B=[],P=[];
+C.forEach(([x,y],k)=>{
+ el('text',{x:x,y:16,'text-anchor':'middle','dominant-baseline':'central'},clk).textContent=T[k];
+ el('circle',{cx:x,cy:y,r:80,fill:'none',stroke:'#888','stroke-width':0.7},clk);
+ el('line',{x1:x-80,y1:y,x2:x+80,y2:y,stroke:'#888','stroke-width':0.5,'stroke-dasharray':'3 4'},clk);
+ el('line',{x1:x,y1:y-80,x2:x,y2:y+80,stroke:'#888','stroke-width':0.5,'stroke-dasharray':'3 4'},clk);
+ el('text',{class:'m',x:x+86,y:y,'dominant-baseline':'central'},clk).textContent='+1';
+ el('text',{class:'m',x:x-86,y:y,'text-anchor':'end','dominant-baseline':'central'},clk).textContent='−1';
+ el('text',{class:'m',x:x+8,y:y-70,'dominant-baseline':'central'},clk).textContent='+i';
+ el('text',{class:'m',x:x+8,y:y+70,'dominant-baseline':'central'},clk).textContent='−i';
+ A.push(el('line',{x1:x,y1:y,x2:x,y2:y,stroke:'#D85A30','stroke-width':3,'stroke-linecap':'round','marker-end':'url(#WIDah)'},clk));
+ el('circle',{cx:x,cy:y,r:3,fill:'#D85A30'},clk);
+ el('rect',{x:x-80,y:212,width:160,height:14,rx:3,fill:'rgba(127,127,127,.2)'},clk);
+ B.push(el('rect',{x:x-80,y:212,width:0,height:14,rx:3,fill:'#1D9E75'},clk));
+ P.push(el('text',{class:'m',x:x,y:246,'text-anchor':'middle','dominant-baseline':'central'},clk));
+});
+let s,h;
+function f(v){v=Math.round(v*1000)/1000;return Object.is(v,-0)?0:v}
+function cs(c){const r=f(c[0]),i=f(c[1]);if(!i)return ''+r;const im=(Math.abs(i)===1?'':Math.abs(i))+'i';if(!r)return (i<0?'−':'')+im;return r+(i<0?' − ':' + ')+im}
+function draw(){s.forEach((c,k)=>{const [x,y]=C[k],m=Math.hypot(c[0],c[1]);
+ A[k].setAttribute('x2',x+80*c[0]);A[k].setAttribute('y2',y-80*c[1]);A[k].style.opacity=m<1e-6?0:1;
+ B[k].setAttribute('width',160*m*m);P[k].textContent='측정 확률 '+Math.round(m*m*100)+'%';});
+ ro.innerHTML='<div><span class="k">지금까지</span>'+h.join(' → ')+'</div><div><span class="k">진폭</span>|0⟩ <code>'+cs(s[0])+'</code> &nbsp; |1⟩ <code>'+cs(s[1])+'</code></div>'+
+ '<div><span class="k">읽는 법</span>화살표 길이² = 측정 확률, 화살표 방향 = 위상</div>';}
+function ap(g){const [a,b]=s;
+ if(g==='H')s=[[(a[0]+b[0])/R2,(a[1]+b[1])/R2],[(a[0]-b[0])/R2,(a[1]-b[1])/R2]];
+ if(g==='S')s=[a,[-b[1],b[0]]];
+ if(g==='X')s=[b,a];
+ if(g==='Z')s=[a,[-b[0],-b[1]]];
+ h.push(g);draw();}
+function rs(){s=[[1,0],[0,0]];h=['|0⟩'];draw()}
+function demo(q){rs();q.split('').forEach(ap)}
+R.querySelectorAll('button.g').forEach(b=>b.addEventListener('click',()=>ap(b.textContent)));
+R.querySelector('.rs').addEventListener('click',rs);
+R.querySelector('.d1').addEventListener('click',()=>demo('HH'));
+R.querySelector('.d2').addEventListener('click',()=>demo('HSH'));
+demo('INIT');
+})();
+</script>"""
+    display(HTML(html.replace("WID", u).replace("'INIT'", "'" + init + "'")))
