@@ -268,10 +268,11 @@ def show_walk_paths(target=5):
     """4번 칸, coin |0⟩에서 3걸음. 고른 칸에 도착하는 모든 길과 그 화살표(+/−)를 보여 준다.
 
     같은 칸에 '같은 쪽에서 들어온' 길끼리 화살표가 더해진다 (마지막 coin이 같은 길끼리).
+    target : 처음에 보여 줄 도착 칸 (1, 3, 5, 7). 0이면 8개 길을 모두 보여 준다.
     """
-    target = target if target in (1, 3, 5, 7) else 5
+    target = target if target in (0, 1, 3, 5, 7) else 5
     body = r"""
-<div class="bt">3걸음 뒤 도착 칸: <button data-t="1">1</button><button data-t="3">3</button><button data-t="5">5</button><button data-t="7">7</button></div>
+<div class="bt">3걸음 뒤 도착 칸: <button data-t="1">1</button><button data-t="3">3</button><button data-t="5">5</button><button data-t="7">7</button><span style="width:10px"></span><button data-t="0">8개 모두 보기</button></div>
 <svg width="100%" viewBox="0 0 680 320"><g class="g"></g></svg>
 <div class="ro"></div>"""
     script = r"""
@@ -285,16 +286,22 @@ function draw(){
  g.innerHTML='';tb.forEach(b=>b.className=+b.dataset.t===T?'on':'');
  for(let t=0;t<4;t++)el('text',{x:20,y:Y(t),'dominant-baseline':'central',class:'m'},g).textContent=t+'걸음';
  for(let t=0;t<3;t++)for(let p=4-t;p<=4+t;p+=2)for(const q of[p-1,p+1])el('line',{x1:X(p),y1:Y(t),x2:X(q),y2:Y(t+1),stroke:'#888','stroke-width':0.6,opacity:0.5},g);
- const sel=paths.filter(o=>o.end===T);
- sel.forEach((o,k)=>{const off=(k-(sel.length-1)/2)*6;
+ const ALL=T===0,sel=ALL?paths:paths.filter(o=>o.end===T);
+ sel.forEach((o,k)=>{const off=(k-(sel.length-1)/2)*(ALL?3.5:6);
   el('polyline',{points:o.pos.map((p,t)=>(X(p)+off)+','+Y(t)).join(' '),fill:'none',stroke:o.sg>0?'#D85A30':'#378ADD','stroke-width':3,'stroke-dasharray':o.sg>0?'':'7 5','stroke-linejoin':'round',opacity:0.9},g)});
  for(let t=0;t<4;t++)for(let p=4-t;p<=4+t;p+=2){const hit=t===3&&p===T;
   el('circle',{cx:X(p),cy:Y(t),r:hit?15:11,fill:hit?'#D85A30':'var(--jp-layout-color1,var(--vscode-editor-background,#fff))',stroke:'#888'},g);
-  const tx=el('text',{x:X(p),y:Y(t),'text-anchor':'middle','dominant-baseline':'central',class:hit?'':'m'},g);tx.textContent=p;if(hit)tx.style.fill='#fff';}
+  const tx=el('text',{x:X(p),y:Y(t),'text-anchor':'middle','dominant-baseline':'central',class:hit?'':'m'},g);tx.textContent=p;if(hit)tx.style.fill='#fff';
+  let nc=1;for(let j=0;j<(t+p-4)/2;j++)nc=nc*(t-j)/(j+1);
+  const ct=el('text',{x:X(p)+20,y:Y(t)-14,class:'m'},g);ct.textContent='길 '+nc;ct.style.fill='#378ADD';}
  const q={},c={};paths.forEach(o=>{c[o.end]=(c[o.end]||0)+1;q[o.end]=q[o.end]||[0,0];q[o.end][o.last]+=o.sg});
  [1,3,5,7].forEach(p=>{const pr=(q[p][0]**2+q[p][1]**2)/8;el('text',{x:X(p),y:Y(3)+38,'text-anchor':'middle'},g).textContent=(pr*100)+'%';
   el('text',{x:X(p),y:Y(3)+56,'text-anchor':'middle',class:'m'},g).textContent='고전 '+(c[p]/8*100)+'%'});
  const mv=o=>o.d.map(x=>x?'→':'←').join(' ');
+ if(ALL){let h='<div><span class="k">8개 길</span>'+[1,3,5,7].map(p=>'칸 '+p+': '+paths.filter(o=>o.end===p).map(mv).join(', ')).join(' &nbsp;|&nbsp; ')+'</div>';
+  h+='<div><span class="k">길의 수</span>동그라미 옆 파란 숫자 = 그 칸까지 오는 길의 수. 바로 위 두 칸의 수를 더하면 됩니다 (파스칼 삼각형). 3걸음 줄: 1 + 3 + 3 + 1 = 8</div>';
+  h+='<div><span class="k">왜 선이 적어 보이나</span>이 그림은 갈림길 지도라서, 같은 구간을 지나는 길은 선이 겹칩니다. 지금은 겹친 선을 살짝 비켜 그렸습니다</div>';
+  ro.innerHTML=h;return;}
  const chip=s=>'<code style="color:'+(s>0?'#D85A30':'#378ADD')+'">'+(s>0?'+':'−')+'</code>';
  let h='<div><span class="k">읽는 법</span>길 하나에 화살표 하나(+ 실선, − 점선). 오른쪽으로 연달아 걸을 때마다(→ →) 화살표가 뒤집힙니다 (H의 − 부호)</div>';
  let tot=0;
