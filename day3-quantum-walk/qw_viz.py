@@ -560,3 +560,115 @@ function errPlot(){
 }
 draw();"""
     _show("s", "", body, script, {"STEPS0": str(steps), "SHOTS0": str(int(shots))})
+
+
+# ---------------------------------------------------------------- Part 5 그림
+def show_hypercube(steps=4):
+    """4차원 하이퍼큐브(꼭짓점 16개) 위에서 0000 출발. 걸음 슬라이더로 양자(그로버 동전)와 고전의 꼭짓점별 확률을 비교한다.
+
+    steps : 처음 보여 줄 걸음 수 (0 ~ 12)
+    """
+    steps = int(steps) if isinstance(steps, (int, float)) and 0 <= steps <= 12 else 4
+    body = r"""
+<div class="bt">걸음 <input class="sl" type="range" min="0" max="12" step="1" style="width:240px"> <b class="sv"></b></div>
+<svg width="100%" viewBox="0 0 680 330"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl');let T=STEPS0;sl.value=T;sl.oninput=()=>{T=+sl.value;draw()};
+// 양자: amp[v][c] 실수 (그로버 동전), 시작 coin 균등 1/2
+const Q=[],C=[];(function(){let a=Array.from({length:16},()=>[0,0,0,0]);a[0]=[.5,.5,.5,.5];
+ let p=new Array(16).fill(0);p[0]=1;
+ for(let t=0;t<=12;t++){Q.push(a.map(r=>r.reduce((s,x)=>s+x*x,0)));C.push(p.slice());
+  const b=Array.from({length:16},()=>[0,0,0,0]);
+  for(let v=0;v<16;v++){const m=(a[v][0]+a[v][1]+a[v][2]+a[v][3])/2;for(let j=0;j<4;j++)b[v^(1<<j)][j]+=m-a[v][j]}
+  a=b;const q=new Array(16).fill(0);for(let v=0;v<16;v++)for(let j=0;j<4;j++)q[v^(1<<j)]+=p[v]/4;p=q}})();
+function pos(v,cx,cy){const b=[v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1],s=b[3]?0.42:1;
+ let x=(b[0]?1:-1)*95*s+(b[2]?32:-32)*s,y=(b[1]?1:-1)*85*s+(b[2]?-26:26)*s;return [cx+x,cy+y]}
+const lab=v=>[(v>>3)&1,(v>>2)&1,(v>>1)&1,v&1].join('');
+function panel(P,cx,cy,title,col){
+ el('text',{x:cx,y:22,'text-anchor':'middle'},g).textContent=title;
+ for(let v=0;v<16;v++)for(let j=0;j<4;j++){const w=v^(1<<j);if(w>v){const [x1,y1]=pos(v,cx,cy),[x2,y2]=pos(w,cx,cy);el('line',{x1,y1,x2,y2,stroke:'#888','stroke-width':0.6,opacity:0.6},g)}}
+ for(let v=0;v<16;v++){const [x,y]=pos(v,cx,cy),r=3+22*Math.sqrt(P[v]);
+  el('circle',{cx:x,cy:y,r:r,fill:col,opacity:P[v]>1e-9?0.85:0.15,stroke:v===15?'#D85A30':'none','stroke-width':3},g);
+  if(v===0||v===15)el('text',{x:x+(v?14:-14),y:y+(v?-14:18),'text-anchor':'middle',class:'m'},g).textContent=lab(v)+(v?' 목표':' 출발')}}
+function draw(){R.querySelector('.sv').textContent=T;g.innerHTML='';
+ panel(Q[T],170,175,'양자 보행 (그로버 동전)','#4C72B0');panel(C[T],510,175,'고전 랜덤 워크','#888');
+ const pc=v=>(v*100).toFixed(1)+'%';
+ ro.innerHTML='<div><span class="k">1111 도착</span>양자 <b>'+pc(Q[T][15])+'</b> · 고전 <b>'+pc(C[T][15])+'</b> &nbsp; (동그라미 크기 = 확률, 주황 테두리 = 목표 1111)</div>'+
+  '<div><span class="k">읽는 법</span>바깥 정육면체 = 맨 앞자리 0, 안쪽 정육면체 = 맨 앞자리 1. 선은 한 자리만 다른 꼭짓점끼리. 0000에서 1111까지 최단 4걸음</div>'+
+  (T===4?'<div><span class="k">4걸음</span>최단 경로 24개(4 × 3 × 2 × 1)의 화살표가 1111에서 같은 방향으로 만나 커집니다</div>':'');}
+draw();"""
+    _show("h", "", body, script, {"STEPS0": str(steps)})
+
+
+def show_network(t=2.5, start=0):
+    """8노드 네트워크에서 고전 확산(e^{-Lt})과 연속 시간 양자 보행(e^{-iAt})을 비교한다.
+
+    t     : 처음 보여 줄 시간 (0 ~ 6)
+    start : 출발 노드 (0 ~ 7)
+    그림에서 노드를 눌러 출발점을 바꾸고, '연결 편집'을 켜고 두 노드를 차례로 누르면 연결을 넣거나 뺀다.
+    """
+    t = float(t) if isinstance(t, (int, float)) and 0 <= t <= 6 else 2.5
+    start = int(start) if isinstance(start, (int, float)) and 0 <= start <= 7 else 0
+    body = r"""
+<div class="bt">시간 t <input class="ts" type="range" min="0" max="24" step="1" style="width:220px"> <b class="tv"></b></div>
+<div class="bt">연결: <button class="p0">원래 네트워크</button><button class="p1">다리 2개 (2–5 추가)</button><button class="p2">다리 끊기</button>
+ <span style="width:8px"></span><button class="ed">연결 편집 끄기</button></div>
+<svg width="100%" viewBox="0 0 680 420"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),ts=R.querySelector('.ts');
+const BASE=[[0,1],[0,2],[1,2],[2,3],[3,4],[4,5],[4,6],[5,6],[6,7],[5,7]];
+let E=BASE.map(e=>e.slice()),K=Math.round(TIME_0/0.25),ST=START_0,EDIT=false,SEL=-1;ts.value=K;
+ts.oninput=()=>{K=+ts.value;draw()};
+R.querySelector('.p0').onclick=()=>{E=BASE.map(e=>e.slice());draw()};
+R.querySelector('.p1').onclick=()=>{E=BASE.map(e=>e.slice());E.push([2,5]);draw()};
+R.querySelector('.p2').onclick=()=>{E=BASE.filter(e=>!(e[0]===3&&e[1]===4)).map(e=>e.slice());draw()};
+R.querySelector('.ed').onclick=()=>{EDIT=!EDIT;SEL=-1;draw()};
+function jacobi(M){const n=M.length,a=M.map(r=>r.slice()),V=M.map((r,i)=>r.map((_,j)=>i===j?1:0));
+ for(let sw=0;sw<60;sw++){let off=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)off+=a[i][j]**2;if(off<1e-22)break;
+  for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){if(Math.abs(a[p][q])<1e-15)continue;
+   const th=(a[q][q]-a[p][p])/(2*a[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+   for(let k=0;k<n;k++){const akp=a[k][p],akq=a[k][q];a[k][p]=c*akp-s*akq;a[k][q]=s*akp+c*akq}
+   for(let k=0;k<n;k++){const apk=a[p][k],aqk=a[q][k];a[p][k]=c*apk-s*aqk;a[q][k]=s*apk+c*aqk}
+   for(let k=0;k<n;k++){const vkp=V[k][p],vkq=V[k][q];V[k][p]=c*vkp-s*vkq;V[k][q]=s*vkp+c*vkq}}}
+ return {w:a.map((r,i)=>r[i]),V}}
+function mats(){const A=Array.from({length:8},()=>new Array(8).fill(0));E.forEach(([i,j])=>{A[i][j]=1;A[j][i]=1});
+ const L=A.map((r,i)=>r.map((x,j)=>i===j?r.reduce((s,y)=>s+y,0):-x));return {A,L,ea:jacobi(A),el:jacobi(L)}}
+function qprob(ea,s,t){const {w,V}=ea,p=[];for(let i=0;i<8;i++){let re=0,im=0;for(let k=0;k<8;k++){const c=V[i][k]*V[s][k];re+=c*Math.cos(w[k]*t);im-=c*Math.sin(w[k]*t)}p.push(re*re+im*im)}return p}
+function cprob(el_,s,t){const {w,V}=el_,p=[];for(let i=0;i<8;i++){let v=0;for(let k=0;k<8;k++)v+=V[i][k]*V[s][k]*Math.exp(-w[k]*t);p.push(Math.max(0,v))}return p}
+const PX=[[-1.6,-0.9],[-1.6,0.9],[-0.85,0],[-0.3,0],[0.3,0],[0.85,-0.9],[0.85,0.9],[1.6,0]];
+function draw(){
+ const t=K*0.25;R.querySelector('.tv').textContent=t.toFixed(2);R.querySelector('.ed').textContent=EDIT?'연결 편집 끄기 (켜짐: 두 노드를 차례로 누르기)':'연결 편집 켜기';R.querySelector('.ed').classList.toggle('on',EDIT);
+ const M=mats(),q=qprob(M.ea,ST,t),c=cprob(M.el,ST,t);g.innerHTML='';
+ const panel=(P,cx,title,col)=>{el('text',{x:cx,y:18,'text-anchor':'middle'},g).textContent=title;
+  el('line',{x1:cx,y1:30,x2:cx,y2:190,stroke:'#888','stroke-dasharray':'4 4','stroke-width':0.6},g);
+  const xy=i=>[cx+PX[i][0]*90,110+PX[i][1]*55];
+  E.forEach(([i,j])=>{const [x1,y1]=xy(i),[x2,y2]=xy(j);el('line',{x1,y1,x2,y2,stroke:'#888','stroke-width':1.2},g)});
+  for(let i=0;i<8;i++){const [x,y]=xy(i);const gg=el('g',{style:'cursor:pointer'},g);
+   el('circle',{cx:x,cy:y,r:16,fill:'none',stroke:i===SEL?'#D85A30':(i<4?'#DD8452':'#4C72B0'),'stroke-width':i===SEL?3:1.5},gg);
+   el('circle',{cx:x,cy:y,r:2+14*Math.sqrt(P[i]),fill:col,opacity:0.85},gg);
+   const tx=el('text',{x:x,y:y-24,'text-anchor':'middle',class:'m'},gg);tx.textContent=i+(i===ST?' 출발':'');
+   gg.onclick=()=>{if(!EDIT){ST=i;draw();return}
+    if(SEL<0){SEL=i;draw();return}if(SEL!==i){const a=Math.min(SEL,i),b=Math.max(SEL,i),k=E.findIndex(e=>e[0]===a&&e[1]===b);if(k>=0)E.splice(k,1);else E.push([a,b])}SEL=-1;draw()}}};
+ panel(c,170,'고전 확산 (네트워크 전파)','#888');panel(q,510,'양자 보행 (CTQW)','#4C72B0');
+ // 모듈 B 확률 시간 그래프
+ const X0=70,W=560,Y0=222,H=120,KM=24,px=k=>X0+W*k/KM,py=v=>Y0+H-H*v;
+ for(let v=0;v<=1;v+=0.25){el('line',{x1:X0,y1:py(v),x2:X0+W,y2:py(v),stroke:'#888','stroke-width':0.3},g);el('text',{x:X0-6,y:py(v),'text-anchor':'end','dominant-baseline':'central',class:'m'},g).textContent=Math.round(v*100)+'%'}
+ for(let k=0;k<=KM;k+=4)el('text',{x:px(k),y:Y0+H+14,'text-anchor':'middle',class:'m'},g).textContent=(k*0.25).toFixed(0);
+ el('text',{x:X0+W/2,y:Y0+H+30,'text-anchor':'middle',class:'m'},g).textContent='시간 t · 모듈 B(노드 4~7)에 있을 확률 (회색 = 고전, 파랑 = 양자)';
+ let lq='',lc='';const qB=[],cB=[];for(let k=0;k<=KM;k++){const a=qprob(M.ea,ST,k*0.25),b=cprob(M.el,ST,k*0.25);qB.push(a[4]+a[5]+a[6]+a[7]);cB.push(b[4]+b[5]+b[6]+b[7]);lq+=(k?' ':'')+px(k)+','+py(qB[k]);lc+=(k?' ':'')+px(k)+','+py(cB[k])}
+ el('polyline',{points:lc,fill:'none',stroke:'#888','stroke-width':2.5},g);el('polyline',{points:lq,fill:'none',stroke:'#4C72B0','stroke-width':2.5},g);
+ el('line',{x1:px(K),y1:Y0,x2:px(K),y2:Y0+H,stroke:'#D85A30','stroke-width':1,'stroke-dasharray':'3 3'},g);
+ // 한 걸음 번짐 (출발 노드에서)
+ const deg=M.A[ST].reduce((s,x)=>s+x,0),nb=[];for(let j=0;j<8;j++)if(M.A[ST][j])nb.push(j);
+ const s1=qprob(M.ea,ST,0.25),s2=qprob(M.ea,ST,1.0),pc=v=>(v*100).toFixed(1)+'%';
+ const row=(name,P)=>'<tr><td>'+name+'</td><td>'+pc(P[ST])+'</td>'+nb.map(j=>'<td>'+pc(P[j])+'</td>').join('')+'<td>'+pc(1-P[ST]-nb.reduce((s,j)=>s+P[j],0))+'</td></tr>';
+ const cl=new Array(8).fill(0);nb.forEach(j=>cl[j]=1/deg);
+ ro.innerHTML='<div><span class="k">지금 t = '+t.toFixed(2)+'</span>모듈 B: 고전 '+pc(cB[K])+' · 양자 '+pc(qB[K])+' &nbsp; (노드를 누르면 출발점 변경)</div>'+
+  '<div><span class="k">한 걸음 번짐</span>노드 '+ST+'(이웃 '+deg+'개)에서 한 걸음 갔을 때</div>'+
+  '<table style="font-size:13px;border-collapse:collapse;margin:4px 0 4px 110px" cellpadding="4"><tr><th style="text-align:left">방식</th><th>제자리</th>'+nb.map(j=>'<th>이웃 '+j+'</th>').join('')+'<th>그 너머</th></tr>'+
+  row('고전 랜덤 워크 (1/이웃 수)',cl)+row('양자 CTQW, DT = 0.25',s1)+row('양자 CTQW, DT = 1.0',s2)+'</table>';
+}
+draw();"""
+    _show("n", "", body, script, {"TIME_0": str(t), "START_0": str(start)})
