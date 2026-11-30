@@ -315,3 +315,127 @@ function draw(){
 }
 draw();"""
     _show("w", "", body, script, {"TARGET0": str(target)})
+
+
+# ---------------------------------------------------------------- Part 3 그림
+def show_walk_explorer(steps=14, phase=90, coin="phase"):
+    """32칸 트랙, 16번 칸 출발 양자 보행을 걸음 슬라이더와 동전 위상 다이얼로 탐색한다.
+
+    steps : 처음 보여 줄 걸음 수 (0 ~ 25)
+    phase : 시작 동전 (|0⟩ + e^{iφ}|1⟩)/√2 의 φ (도). 0 = H만(sym=2), 90 = H+S(sym=1)
+    coin  : "phase" 이면 위 위상 동전, "zero" 이면 |0⟩ 동전(sym=0)으로 시작
+    고전 랜덤 워크 막대를 회색으로 겹쳐 그려 비교한다.
+    """
+    steps = int(steps) if isinstance(steps, (int, float)) and 0 <= steps <= 25 else 14
+    phase = int(phase) % 360 if isinstance(phase, (int, float)) else 90
+    body = r"""
+<div class="bt">걸음 <input class="sl" type="range" min="0" max="25" step="1" style="width:260px"> <b class="sv"></b>
+ <label style="margin-left:12px"><input class="cl" type="checkbox" checked> 고전 같이 보기</label></div>
+<div class="bt">시작 동전: <button class="z">|0⟩ (sym=0)</button><button class="h">H만 φ=0° (sym=2)</button><button class="hs">H+S φ=90° (sym=1)</button></div>
+<div class="bt">위상 φ <input class="ph" type="range" min="0" max="360" step="15" style="width:260px"> <b class="pv"></b></div>
+<svg width="100%" viewBox="0 0 680 270"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl'),ph=R.querySelector('.ph'),cl=R.querySelector('.cl');
+let T=STEPS0,PH=PHASE0,ZERO=ZERO0;sl.value=T;ph.value=PH;
+sl.oninput=()=>{T=+sl.value;draw()};ph.oninput=()=>{PH=+ph.value;ZERO=false;draw()};cl.onchange=()=>draw();
+R.querySelector('.z').onclick=()=>{ZERO=true;draw()};R.querySelector('.h').onclick=()=>{ZERO=false;PH=0;ph.value=0;draw()};R.querySelector('.hs').onclick=()=>{ZERO=false;PH=90;ph.value=90;draw()};
+const N=32,S=16,r2=Math.SQRT2;
+function qwalk(T){let a0r=new Float64Array(N),a0i=new Float64Array(N),a1r=new Float64Array(N),a1i=new Float64Array(N);
+ if(ZERO){a0r[S]=1}else{const p=PH*Math.PI/180;a0r[S]=1/r2;a1r[S]=Math.cos(p)/r2;a1i[S]=Math.sin(p)/r2}
+ for(let t=0;t<T;t++){const b0r=new Float64Array(N),b0i=new Float64Array(N),b1r=new Float64Array(N),b1i=new Float64Array(N);
+  for(let x=0;x<N;x++){const c0r=(a0r[x]+a1r[x])/r2,c0i=(a0i[x]+a1i[x])/r2,c1r=(a0r[x]-a1r[x])/r2,c1i=(a0i[x]-a1i[x])/r2;
+   const xl=(x+N-1)%N,xr=(x+1)%N;b0r[xl]+=c0r;b0i[xl]+=c0i;b1r[xr]+=c1r;b1i[xr]+=c1i}
+  a0r=b0r;a0i=b0i;a1r=b1r;a1i=b1i}
+ const p=new Float64Array(N);for(let x=0;x<N;x++)p[x]=a0r[x]**2+a0i[x]**2+a1r[x]**2+a1i[x]**2;return p}
+function cwalk(T){let p=new Float64Array(N);p[S]=1;for(let t=0;t<T;t++){const q=new Float64Array(N);for(let x=0;x<N;x++){q[(x+1)%N]+=p[x]/2;q[(x+N-1)%N]+=p[x]/2}p=q}return p}
+function draw(){
+ sl.value=T;R.querySelector('.sv').textContent=T;R.querySelector('.pv').textContent=ZERO?'(|0⟩ 동전이라 위상 없음)':PH+'°';
+ R.querySelector('.z').classList.toggle('on',ZERO);R.querySelector('.h').classList.toggle('on',!ZERO&&PH===0);R.querySelector('.hs').classList.toggle('on',!ZERO&&PH===90);
+ ph.style.opacity=ZERO?0.4:1;
+ const q=qwalk(T),c=cwalk(T),showC=cl.checked;
+ let mx=0;for(let x=0;x<N;x++)mx=Math.max(mx,q[x],showC?c[x]:0);mx=Math.max(0.1,Math.ceil(mx*10)/10);
+ g.innerHTML='';const X0=50,W=600,H=190,Y0=20,bw=W/N;
+ for(let k=0;k<=4;k++){const y=Y0+H-H*k/4;el('line',{x1:X0,y1:y,x2:X0+W,y2:y,stroke:'#888','stroke-width':0.3},g);
+  el('text',{x:X0-6,y:y,'text-anchor':'end','dominant-baseline':'central',class:'m'},g).textContent=Math.round(mx*k/4*100)+'%'}
+ for(let x=0;x<N;x++){const d=x-S,bx=X0+x*bw;
+  if(q[x]>1e-9)el('rect',{x:bx+1,y:Y0+H-H*q[x]/mx,width:bw-2,height:H*q[x]/mx,fill:'#4C72B0'},g);
+  if(showC&&c[x]>1e-9)el('rect',{x:bx+bw*0.25,y:Y0+H-H*c[x]/mx,width:bw*0.5,height:H*c[x]/mx,fill:'none',stroke:'#888','stroke-width':1.5},g);
+  if(d%4===0)el('text',{x:bx+bw/2,y:Y0+H+16,'text-anchor':'middle',class:'m'},g).textContent=d;}
+ el('text',{x:X0+W/2,y:Y0+H+36,'text-anchor':'middle',class:'m'},g).textContent='출발점에서의 거리 (파란 막대 = 양자, 회색 테두리 = 고전)';
+ let L=0,Rr=0,sq=0,sc=0;for(let x=0;x<N;x++){const d=x-S;if(d<0)L+=q[x];if(d>0)Rr+=q[x];sq+=q[x]*d*d;sc+=c[x]*d*d}
+ const pc=v=>(v*100).toFixed(1)+'%';
+ ro.innerHTML='<div><span class="k">양자</span>왼쪽 '+pc(L)+' · 가운데 '+pc(q[S])+' · 오른쪽 '+pc(Rr)+'</div>'+
+  '<div><span class="k">고전</span>가운데 '+pc(c[S])+'</div>'+
+  '<div><span class="k">퍼짐 σ</span>양자 '+Math.sqrt(sq).toFixed(2)+' 칸 &nbsp; 고전 '+Math.sqrt(sc).toFixed(2)+' 칸'+(T>0?' &nbsp; (양자가 '+(Math.sqrt(sq)/Math.sqrt(sc)).toFixed(1)+'배)':'')+'</div>'+
+  (T>16?'<div><span class="k">주의</span>32칸 원형 트랙이라 16걸음이 넘으면 양 끝이 반대편에서 만나 다시 겹칩니다</div>':'');
+}
+draw();"""
+    _show("e", "", body, script, {"STEPS0": str(steps), "PHASE0": str(phase), "ZERO0": "true" if coin == "zero" else "false"})
+
+
+def show_arrow_sum(steps=10, target=0):
+    """도착 칸 하나에 오는 모든 길의 화살표를 머리에서 꼬리로 이어 붙여 보여 준다 (H+S 동전, sym=1).
+
+    steps  : 걸음 수 (2 ~ 12)
+    target : 출발점에서의 거리 (−steps ~ +steps, steps와 홀짝이 같아야 함)
+    같은 쪽에서 들어온 길(마지막 coin이 같은 길)끼리 따로 이어 붙인다.
+    """
+    steps = int(steps) if isinstance(steps, (int, float)) and 2 <= steps <= 12 else 10
+    target = int(target) if isinstance(target, (int, float)) else 0
+    if abs(target) > steps or (target - steps) % 2: target = steps % 2
+    body = r"""
+<div class="bt">걸음 <input class="sl" type="range" min="2" max="12" step="1" style="width:200px"> <b class="sv"></b></div>
+<div class="bt">도착 칸 (출발점에서의 거리): <span class="tb"></span></div>
+<svg width="100%" viewBox="0 0 680 400"><defs><marker id="WIDa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#D85A30" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl'),tb=R.querySelector('.tb');
+let T=STEPS0,D=TARGET0;sl.value=T;
+sl.oninput=()=>{T=+sl.value;if(Math.abs(D)>T||(D-T)%2!==0)D=(T%2);draw()};
+const r2=Math.SQRT2;
+function paths(T){ // 각 길: 시작 coin 성분 c0 (0: 1/√2, 1: i/√2), 이동 d1..dT, 진폭 = 성분 × Π H[d_t, d_{t-1}] / √2^T
+ const out=[];const m=1/Math.pow(r2,T+1);
+ for(let c0=0;c0<2;c0++)for(let k=0;k<(1<<T);k++){let prev=c0,s=1,pos=0;
+  for(let t=0;t<T;t++){const d=(k>>(T-1-t))&1;if(prev===1&&d===1)s=-s;prev=d;pos+=d?1:-1}
+  const re=c0===0?s*m:0,im=c0===1?s*m:0;out.push({pos,last:prev,re,im})}
+ return out}
+function binom(n,k){if(k<0||k>n)return 0;let r=1;for(let i=1;i<=k;i++)r=r*(n-k+i)/i;return r}
+function draw(){
+ sl.value=T;R.querySelector('.sv').textContent=T;
+ tb.innerHTML='';for(let d=-T;d<=T;d+=2){const b=document.createElement('button');b.textContent=(d>0?'+':'')+d;if(d===D)b.className='on';b.onclick=()=>{D=d;draw()};tb.appendChild(b)}
+ const P=paths(T),sel=P.filter(o=>o.pos===D);
+ // 전체 분포 (작은 막대)
+ const dist={};P.forEach(o=>{dist[o.pos]=dist[o.pos]||[[0,0],[0,0]];const a=dist[o.pos][o.last];a[0]+=o.re;a[1]+=o.im});
+ const prob=d=>{const a=dist[d];return a?a[0][0]**2+a[0][1]**2+a[1][0]**2+a[1][1]**2:0};
+ g.innerHTML='';
+ let mx=0;for(let d=-T;d<=T;d+=2)mx=Math.max(mx,prob(d));
+ const bw=Math.min(40,600/(T+1));
+ for(let d=-T,i=0;d<=T;d+=2,i++){const x=340+(d/2)*bw-bw/2,h=70*prob(d)/mx;
+  el('rect',{x:x+2,y:90-h,width:bw-4,height:h,fill:d===D?'#D85A30':'#4C72B0',opacity:d===D?1:0.6},g);
+  if(T<=8||d%4===0)el('text',{x:x+bw/2,y:104,'text-anchor':'middle',class:'m'},g).textContent=d;}
+ el('text',{x:340,y:12,'text-anchor':'middle',class:'m'},g).textContent=T+'걸음 뒤 확률 분포 (주황 = 고른 칸)';
+ // 두 사슬: 마지막 coin 1 = 왼쪽에서 들어옴, 0 = 오른쪽에서 들어옴
+ const groups=[[1,'왼쪽에서 들어온 길'],[0,'오른쪽에서 들어온 길']].map(([L,name])=>{const ps=sel.filter(o=>o.last===L);
+  const pts=[[0,0]];let x=0,y=0;ps.forEach(o=>{x+=o.re;y+=o.im;pts.push([x,y])});return {name,ps,pts,sx:x,sy:y}});
+ let ext=1e-9;groups.forEach(G=>G.pts.forEach(([x,y])=>{ext=Math.max(ext,Math.abs(x),Math.abs(y))}));
+ const sc=120/ext;
+ groups.forEach((G,i)=>{const cx=170+i*340,cy=255;
+  el('text',{x:cx,y:125,'text-anchor':'middle'},g).textContent=G.name+' ('+G.ps.length+'개)';
+  el('line',{x1:cx-140,y1:cy,x2:cx+140,y2:cy,stroke:'#888','stroke-width':0.4,'stroke-dasharray':'3 4'},g);
+  el('line',{x1:cx,y1:cy-125,x2:cx,y2:cy+125,stroke:'#888','stroke-width':0.4,'stroke-dasharray':'3 4'},g);
+  if(G.ps.length)el('polyline',{points:G.pts.map(([x,y])=>(cx+x*sc)+','+(cy-y*sc)).join(' '),fill:'none',stroke:'#378ADD','stroke-width':1.2,opacity:0.85},g);
+  el('circle',{cx:cx,cy:cy,r:3,fill:'#888'},g);
+  const L2=G.sx**2+G.sy**2;
+  if(L2>1e-12)el('line',{x1:cx,y1:cy,x2:cx+G.sx*sc,y2:cy-G.sy*sc,stroke:'#D85A30','stroke-width':3,'marker-end':'url(#WIDa)'},g);
+  else el('circle',{cx:cx,cy:cy,r:7,fill:'none',stroke:'#D85A30','stroke-width':2},g);
+  G.L2=L2;});
+ const p=groups[0].L2+groups[1].L2,k=(D+T)/2,cp=binom(T,k)/Math.pow(2,T);
+ const pc=v=>(v*100).toFixed(1)+'%';
+ ro.innerHTML='<div><span class="k">읽는 법</span>파란 선 = 길 하나하나의 화살표를 머리에서 꼬리로 이어 붙인 것, 주황 화살표 = 다 더한 결과(출발 → 끝)</div>'+
+  '<div><span class="k">이 칸</span>길 '+sel.length+'개 (시작 동전의 두 성분 포함) &nbsp; 왼쪽에서 들어온 합² '+pc(groups[0].L2)+' + 오른쪽에서 들어온 합² '+pc(groups[1].L2)+' = <b>'+pc(p)+'</b></div>'+
+  '<div><span class="k">고전이라면</span>'+pc(cp)+' &nbsp;(길 '+binom(T,k)+'개 / '+Math.pow(2,T)+')</div>';
+}
+draw();"""
+    _show("a", "", body, script, {"STEPS0": str(steps), "TARGET0": str(target)})
