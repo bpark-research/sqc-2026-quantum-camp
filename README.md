@@ -23,7 +23,15 @@
 ## 실행 방법
 
 ### 1) 캠프 현장: QuREKA
-강사의 안내에 따라 QuREKA 노트북 환경에서 이 저장소의 노트북을 열어 실행합니다.
+1. QuREKA에서 **Quantum Server**를 만들고 Launcher의 **CUDA-Q** 환경을 엽니다.
+2. **File → New → Console**(또는 노트북 셀)에서 아래 한 줄로 저장소를 받습니다.
+   ```python
+   !cd ~ && git clone --depth 1 https://github.com/bpark-research/sqc-2026-quantum-camp.git
+   ```
+   > 왼쪽의 Git 버튼으로 클론하면 시간 초과(524 오류)가 날 수 있습니다. 위 명령을 쓰세요.
+3. 왼쪽 파일 창을 새로고침하고 `sqc-2026-quantum-camp` 폴더의 노트북을 엽니다. 커널은 **CUDA-Q**를 고릅니다.
+
+> ⚠️ QuREKA에서는 `pip install -r requirements.txt`를 **실행하지 마세요.** QuREKA에 맞춰 설치된 CUDA-Q(0.14)와 QuREKA 연결 도구가 바뀌어 실제 양자컴퓨터 제출이 안 될 수 있습니다. 필요한 패키지는 이미 설치되어 있습니다.
 
 ### 2) 내 컴퓨터 (Linux, 또는 Windows의 WSL)
 Python **3.11 이상**이 필요합니다. (`python3 --version`으로 확인)
@@ -55,5 +63,5 @@ NVIDIA GPU가 있으면 CUDA-Q가 자동으로 GPU 시뮬레이터(`nvidia`)를 
 
 ## 참고
 - 실습 데이터(Day 4의 분자 데이터와 후보 분자)는 교육용으로 만든 **가상 데이터**입니다.
-- 실제 양자컴퓨터(QPU) 실행 셀은 기본적으로 꺼져 있습니다. 현장에서 강사의 안내를 따르세요.
+- 실제 양자컴퓨터(QPU) 실행 셀은 기본적으로 꺼져 있습니다 (`RUN_ON_QPU = False`). 실제 장비 실행에는 비용(크레딧)이 들고 대기열 때문에 수십 분이 걸릴 수 있으니, 현장에서 강사의 안내를 따르세요. QuREKA 에뮬레이터 셀은 언제든 실행해 봐도 됩니다.
 - 문의: 캠프 운영진(SDT) 또는 강사
