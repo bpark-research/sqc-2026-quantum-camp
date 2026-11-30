@@ -318,29 +318,33 @@ draw();"""
 
 
 # ---------------------------------------------------------------- Part 3 그림
-def show_walk_explorer(steps=14, phase=90, coin="phase"):
-    """32칸 트랙, 16번 칸 출발 양자 보행을 걸음 슬라이더와 동전 위상 다이얼로 탐색한다.
+def show_walk_explorer(steps=14, phase=90, coin="phase", n_pos=5):
+    """원형 트랙(기본 32칸) 가운데에서 출발하는 양자 보행을 걸음 슬라이더와 동전 위상 다이얼로 탐색한다.
 
     steps : 처음 보여 줄 걸음 수 (0 ~ 25)
     phase : 시작 동전 (|0⟩ + e^{iφ}|1⟩)/√2 의 φ (도). 0 = H만(sym=2), 90 = H+S(sym=1)
     coin  : "phase" 이면 위 위상 동전, "zero" 이면 |0⟩ 동전(sym=0)으로 시작
+    n_pos : 위치 큐비트 수 (3 → 8칸, 4 → 16칸, 5 → 32칸, 6 → 64칸). 그림에서 버튼으로도 바꿀 수 있음
     고전 랜덤 워크 막대를 회색으로 겹쳐 그려 비교한다.
     """
-    steps = int(steps) if isinstance(steps, (int, float)) and 0 <= steps <= 25 else 14
+    n_pos = n_pos if n_pos in (3, 4, 5, 6) else 5
+    steps = int(steps) if isinstance(steps, (int, float)) and 0 <= steps <= 40 else 14
     phase = int(phase) % 360 if isinstance(phase, (int, float)) else 90
     body = r"""
-<div class="bt">걸음 <input class="sl" type="range" min="0" max="25" step="1" style="width:260px"> <b class="sv"></b>
+<div class="bt">걸음 <input class="sl" type="range" min="0" max="40" step="1" style="width:260px"> <b class="sv"></b>
  <label style="margin-left:12px"><input class="cl" type="checkbox" checked> 고전 같이 보기</label></div>
+<div class="bt">트랙: <button class="tk" data-n="3">8칸</button><button class="tk" data-n="4">16칸</button><button class="tk" data-n="5">32칸</button><button class="tk" data-n="6">64칸</button></div>
 <div class="bt">시작 동전: <button class="z">|0⟩ (sym=0)</button><button class="h">H만 φ=0° (sym=2)</button><button class="hs">H+S φ=90° (sym=1)</button></div>
 <div class="bt">위상 φ <input class="ph" type="range" min="0" max="360" step="15" style="width:260px"> <b class="pv"></b></div>
 <svg width="100%" viewBox="0 0 680 270"><g class="g"></g></svg>
 <div class="ro"></div>"""
     script = r"""
 const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl'),ph=R.querySelector('.ph'),cl=R.querySelector('.cl');
-let T=STEPS0,PH=PHASE0,ZERO=ZERO0;sl.value=T;ph.value=PH;
+let T=STEPS0,PH=PHASE0,ZERO=ZERO0,NP=NPOS0;sl.value=T;ph.value=PH;
+R.querySelectorAll('.tk').forEach(b=>b.onclick=()=>{NP=+b.dataset.n;draw()});
 sl.oninput=()=>{T=+sl.value;draw()};ph.oninput=()=>{PH=+ph.value;ZERO=false;draw()};cl.onchange=()=>draw();
 R.querySelector('.z').onclick=()=>{ZERO=true;draw()};R.querySelector('.h').onclick=()=>{ZERO=false;PH=0;ph.value=0;draw()};R.querySelector('.hs').onclick=()=>{ZERO=false;PH=90;ph.value=90;draw()};
-const N=32,S=16,r2=Math.SQRT2;
+const r2=Math.SQRT2;let N=32,S=16;
 function qwalk(T){let a0r=new Float64Array(N),a0i=new Float64Array(N),a1r=new Float64Array(N),a1i=new Float64Array(N);
  if(ZERO){a0r[S]=1}else{const p=PH*Math.PI/180;a0r[S]=1/r2;a1r[S]=Math.cos(p)/r2;a1i[S]=Math.sin(p)/r2}
  for(let t=0;t<T;t++){const b0r=new Float64Array(N),b0i=new Float64Array(N),b1r=new Float64Array(N),b1i=new Float64Array(N);
@@ -350,6 +354,7 @@ function qwalk(T){let a0r=new Float64Array(N),a0i=new Float64Array(N),a1r=new Fl
  const p=new Float64Array(N);for(let x=0;x<N;x++)p[x]=a0r[x]**2+a0i[x]**2+a1r[x]**2+a1i[x]**2;return p}
 function cwalk(T){let p=new Float64Array(N);p[S]=1;for(let t=0;t<T;t++){const q=new Float64Array(N);for(let x=0;x<N;x++){q[(x+1)%N]+=p[x]/2;q[(x+N-1)%N]+=p[x]/2}p=q}return p}
 function draw(){
+ N=1<<NP;S=N/2;R.querySelectorAll('.tk').forEach(b=>b.classList.toggle('on',+b.dataset.n===NP));
  sl.value=T;R.querySelector('.sv').textContent=T;R.querySelector('.pv').textContent=ZERO?'(|0⟩ 동전이라 위상 없음)':PH+'°';
  R.querySelector('.z').classList.toggle('on',ZERO);R.querySelector('.h').classList.toggle('on',!ZERO&&PH===0);R.querySelector('.hs').classList.toggle('on',!ZERO&&PH===90);
  ph.style.opacity=ZERO?0.4:1;
@@ -361,17 +366,17 @@ function draw(){
  for(let x=0;x<N;x++){const d=x-S,bx=X0+x*bw;
   if(q[x]>1e-9)el('rect',{x:bx+1,y:Y0+H-H*q[x]/mx,width:bw-2,height:H*q[x]/mx,fill:'#4C72B0'},g);
   if(showC&&c[x]>1e-9)el('rect',{x:bx+bw*0.25,y:Y0+H-H*c[x]/mx,width:bw*0.5,height:H*c[x]/mx,fill:'none',stroke:'#888','stroke-width':1.5},g);
-  if(d%4===0)el('text',{x:bx+bw/2,y:Y0+H+16,'text-anchor':'middle',class:'m'},g).textContent=d;}
+  if(d%(N>32?8:N>8?4:1)===0)el('text',{x:bx+bw/2,y:Y0+H+16,'text-anchor':'middle',class:'m'},g).textContent=d;}
  el('text',{x:X0+W/2,y:Y0+H+36,'text-anchor':'middle',class:'m'},g).textContent='출발점에서의 거리 (파란 막대 = 양자, 회색 테두리 = 고전)';
- let L=0,Rr=0,sq=0,sc=0;for(let x=0;x<N;x++){const d=x-S;if(d<0)L+=q[x];if(d>0)Rr+=q[x];sq+=q[x]*d*d;sc+=c[x]*d*d}
+ let L=0,Rr=0,sq=0,sc=0;for(let x=0;x<N;x++){const d=x-S;if(d<0&&d>-S)L+=q[x];if(d>0)Rr+=q[x];sq+=q[x]*d*d;sc+=c[x]*d*d}
  const pc=v=>(v*100).toFixed(1)+'%';
- ro.innerHTML='<div><span class="k">양자</span>왼쪽 '+pc(L)+' · 가운데 '+pc(q[S])+' · 오른쪽 '+pc(Rr)+'</div>'+
+ ro.innerHTML='<div><span class="k">양자</span>왼쪽 '+pc(L)+' · 가운데 '+pc(q[S])+' · 오른쪽 '+pc(Rr)+' · 정반대 칸(±'+S+') '+pc(q[0])+'</div>'+
   '<div><span class="k">고전</span>가운데 '+pc(c[S])+'</div>'+
   '<div><span class="k">퍼짐 σ</span>양자 '+Math.sqrt(sq).toFixed(2)+' 칸 &nbsp; 고전 '+Math.sqrt(sc).toFixed(2)+' 칸'+(T>0?' &nbsp; (양자가 '+(Math.sqrt(sq)/Math.sqrt(sc)).toFixed(1)+'배)':'')+'</div>'+
-  (T>16?'<div><span class="k">주의</span>32칸 원형 트랙이라 16걸음이 넘으면 양 끝이 반대편에서 만나 다시 겹칩니다</div>':'');
+  (T>S?'<div><span class="k">주의</span>'+N+'칸 원형 트랙이라 '+S+'걸음이 넘으면 양 끝이 반대편(출발점에서 ±'+S+'칸)에서 만나 다시 겹칩니다</div>':'');
 }
 draw();"""
-    _show("e", "", body, script, {"STEPS0": str(steps), "PHASE0": str(phase), "ZERO0": "true" if coin == "zero" else "false"})
+    _show("e", "", body, script, {"STEPS0": str(steps), "PHASE0": str(phase), "ZERO0": "true" if coin == "zero" else "false", "NPOS0": str(n_pos)})
 
 
 def show_arrow_sum(steps=10, target=0):
@@ -439,3 +444,119 @@ function draw(){
 }
 draw();"""
     _show("a", "", body, script, {"STEPS0": str(steps), "TARGET0": str(target)})
+
+
+# ---------------------------------------------------------------- Part 4 그림
+def show_spread_race(t=8, d=10):
+    """퍼짐 σ 경주: 고전(√t)과 양자(약 0.54t)의 σ를 0 ~ 40걸음까지 그린다 (트랙 끝에 닿지 않는 긴 직선 위).
+
+    t : 처음 고를 걸음 수 (1 ~ 10). '×4' 버튼은 t와 4t를 비교한다
+    d : 목표 거리 (칸). 그 거리까지 퍼지는 데 필요한 걸음 수를 비교한다
+    """
+    t = int(t) if isinstance(t, (int, float)) and 1 <= t <= 10 else 8
+    d = int(d) if isinstance(d, (int, float)) and 2 <= d <= 20 else 10
+    body = r"""
+<div class="bt">걸음 t <input class="ts" type="range" min="1" max="10" step="1" style="width:180px"> <b class="tv"></b>
+ <button class="x4">×4 해 보기</button></div>
+<div class="bt">목표 거리 d <input class="ds" type="range" min="2" max="20" step="1" style="width:180px"> <b class="dv"></b> 칸</div>
+<svg width="100%" viewBox="0 0 680 300"><g class="g"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),ts=R.querySelector('.ts'),ds=R.querySelector('.ds');
+let t=T0,d=D0,X4=false;ts.value=t;ds.value=d;
+ts.oninput=()=>{t=+ts.value;X4=false;draw()};ds.oninput=()=>{d=+ds.value;draw()};R.querySelector('.x4').onclick=()=>{X4=!X4;draw()};
+const TM=40,N=128,S=64,r2=Math.SQRT2;
+const sq=[0];(function(){let a0r=new Float64Array(N),a0i=new Float64Array(N),a1r=new Float64Array(N),a1i=new Float64Array(N);a0r[S]=1/r2;a1i[S]=1/r2;
+ for(let k=1;k<=TM;k++){const b0r=new Float64Array(N),b0i=new Float64Array(N),b1r=new Float64Array(N),b1i=new Float64Array(N);
+  for(let x=0;x<N;x++){const c0r=(a0r[x]+a1r[x])/r2,c0i=(a0i[x]+a1i[x])/r2,c1r=(a0r[x]-a1r[x])/r2,c1i=(a0i[x]-a1i[x])/r2;
+   b0r[(x+N-1)%N]+=c0r;b0i[(x+N-1)%N]+=c0i;b1r[(x+1)%N]+=c1r;b1i[(x+1)%N]+=c1i}
+  a0r=b0r;a0i=b0i;a1r=b1r;a1i=b1i;let v=0;for(let x=0;x<N;x++)v+=(a0r[x]**2+a0i[x]**2+a1r[x]**2+a1i[x]**2)*(x-S)**2;sq.push(Math.sqrt(v))}})();
+const sc=k=>Math.sqrt(k);
+const X0=60,W=580,Y0=20,H=220,YM=24,px=k=>X0+W*k/TM,py=v=>Y0+H-H*v/YM;
+function draw(){
+ R.querySelector('.tv').textContent=t;R.querySelector('.dv').textContent=d;R.querySelector('.x4').classList.toggle('on',X4);
+ g.innerHTML='';
+ for(let v=0;v<=YM;v+=4){el('line',{x1:X0,y1:py(v),x2:X0+W,y2:py(v),stroke:'#888','stroke-width':0.3},g);el('text',{x:X0-6,y:py(v),'text-anchor':'end','dominant-baseline':'central',class:'m'},g).textContent=v}
+ for(let k=0;k<=TM;k+=10)el('text',{x:px(k),y:Y0+H+16,'text-anchor':'middle',class:'m'},g).textContent=k;
+ el('text',{x:X0+W/2,y:Y0+H+34,'text-anchor':'middle',class:'m'},g).textContent='걸음 수 t';
+ el('text',{x:14,y:Y0+H/2,class:'m',transform:'rotate(-90 14 '+(Y0+H/2)+')','text-anchor':'middle'},g).textContent='퍼짐 σ (칸)';
+ // 목표 거리 선
+ el('line',{x1:X0,y1:py(d),x2:X0+W,y2:py(d),stroke:'#D85A30','stroke-width':1,'stroke-dasharray':'5 4'},g);
+ el('text',{x:X0+W-4,y:py(d)-6,'text-anchor':'end',class:'m'},g).textContent='목표 '+d+'칸';
+ let pc='',pq='';for(let k=0;k<=TM;k++){pc+=(k?' ':'')+px(k)+','+py(sc(k));pq+=(k?' ':'')+px(k)+','+py(sq[k])}
+ el('polyline',{points:pc,fill:'none',stroke:'#888','stroke-width':2.5},g);el('polyline',{points:pq,fill:'none',stroke:'#4C72B0','stroke-width':2.5},g);
+ el('text',{x:px(TM)+4,y:py(sc(TM)),class:'m','dominant-baseline':'central'},g).textContent='고전';
+ el('text',{x:px(TM)-4,y:py(sq[TM])-10,class:'m','text-anchor':'end'},g).textContent='양자';
+ const mark=(k,lab)=>{el('line',{x1:px(k),y1:Y0,x2:px(k),y2:Y0+H,stroke:'#888','stroke-width':0.8,'stroke-dasharray':'2 3'},g);
+  [[sc(k),'#888'],[sq[k],'#4C72B0']].forEach(([v,c])=>el('circle',{cx:px(k),cy:py(v),r:5,fill:c},g));
+  el('text',{x:px(k),y:Y0-6,'text-anchor':'middle',class:'m'},g).textContent=lab};
+ mark(t,'t = '+t);if(X4)mark(4*t,'4t = '+4*t);
+ const kq=sq.findIndex(v=>v>=d),kc=d*d;
+ if(kq>0)el('circle',{cx:px(kq),cy:py(d),r:6,fill:'none',stroke:'#4C72B0','stroke-width':2},g);
+ if(kc<=TM)el('circle',{cx:px(kc),cy:py(d),r:6,fill:'none',stroke:'#888','stroke-width':2},g);
+ const f=v=>v.toFixed(2);
+ let h='<div><span class="k">t = '+t+'</span>고전 σ '+f(sc(t))+' · 양자 σ '+f(sq[t])+'</div>';
+ if(X4)h+='<div><span class="k">4t = '+4*t+'</span>고전 σ '+f(sc(4*t))+' (<b>'+(sc(4*t)/sc(t)).toFixed(2)+'배</b>) · 양자 σ '+f(sq[4*t])+' (<b>'+(sq[4*t]/sq[t]).toFixed(2)+'배</b>)</div>';
+ else h+='<div><span class="k">해 보기</span><b>×4 해 보기</b>를 누르면 걸음을 4배로 늘렸을 때 σ가 몇 배가 되는지 보입니다</div>';
+ h+='<div><span class="k">'+d+'칸까지</span>고전 약 <b>'+kc+'걸음</b> (σ = √t) · 양자 약 <b>'+(kq>0?kq:'40 초과')+'걸음</b></div>';
+ ro.innerHTML=h;
+}
+draw();"""
+    _show("r", "", body, script, {"T0": str(t), "D0": str(d)})
+
+
+def show_shots(steps=10, shots=200):
+    """측정 횟수(shots) 실험: 정확한 분포에서 shots번 뽑아 막대를 그리고, shots별 오차가 1/√shots로 줄어드는 것을 보여 준다.
+
+    steps : 걸음 수 (32칸, 16번 칸 출발, H+S 동전)
+    shots : 처음 보여 줄 측정 횟수
+    측정은 컴퓨터 난수로 흉내 낸 것이라 cudaq 없이 바로 돌아간다.
+    """
+    steps = int(steps) if isinstance(steps, (int, float)) and 1 <= steps <= 15 else 10
+    body = r"""
+<div class="bt">측정 횟수 <input class="ss" type="range" min="0" max="10" step="1" style="width:220px"> <b class="sv"></b>
+ <button class="rr">🎲 다시 던지기</button><button class="eg">오차 그래프 그리기</button></div>
+<svg width="100%" viewBox="0 0 680 250"><g class="g"></g></svg>
+<svg width="100%" viewBox="0 0 680 230" class="s2" style="display:none"><g class="g2"></g></svg>
+<div class="ro"></div>"""
+    script = r"""
+const g=R.querySelector('.g'),g2=R.querySelector('.g2'),ro=R.querySelector('.ro'),ss=R.querySelector('.ss');
+const SH=[10,20,50,100,200,500,1000,2000,5000,10000,20000];let k=Math.max(0,SH.indexOf(SHOTS0));if(SH.indexOf(SHOTS0)<0)k=4;ss.value=k;
+const N=32,S=16,r2=Math.SQRT2,T=STEPS0;
+const ex=(function(){let a0r=new Float64Array(N),a0i=new Float64Array(N),a1r=new Float64Array(N),a1i=new Float64Array(N);a0r[S]=1/r2;a1i[S]=1/r2;
+ for(let t=0;t<T;t++){const b0r=new Float64Array(N),b0i=new Float64Array(N),b1r=new Float64Array(N),b1i=new Float64Array(N);
+  for(let x=0;x<N;x++){const c0r=(a0r[x]+a1r[x])/r2,c0i=(a0i[x]+a1i[x])/r2,c1r=(a0r[x]-a1r[x])/r2,c1i=(a0i[x]-a1i[x])/r2;
+   b0r[(x+N-1)%N]+=c0r;b0i[(x+N-1)%N]+=c0i;b1r[(x+1)%N]+=c1r;b1i[(x+1)%N]+=c1i}a0r=b0r;a0i=b0i;a1r=b1r;a1i=b1i}
+ const p=new Float64Array(N);for(let x=0;x<N;x++)p[x]=a0r[x]**2+a0i[x]**2+a1r[x]**2+a1i[x]**2;return p})();
+const cum=[];{let c=0;for(let x=0;x<N;x++){c+=ex[x];cum.push(c)}}
+function sample(n){const h=new Float64Array(N);for(let i=0;i<n;i++){const u=Math.random();let x=0;while(x<N-1&&cum[x]<u)x++;h[x]++}for(let x=0;x<N;x++)h[x]/=n;return h}
+function tv(h){let e=0;for(let x=0;x<N;x++)e+=Math.abs(h[x]-ex[x]);return e/2}
+let est=sample(SH[k]);
+ss.oninput=()=>{k=+ss.value;est=sample(SH[k]);draw()};R.querySelector('.rr').onclick=()=>{est=sample(SH[k]);draw()};
+R.querySelector('.eg').onclick=()=>{errPlot()};
+function draw(){
+ R.querySelector('.sv').textContent=SH[k].toLocaleString()+'번';
+ g.innerHTML='';const X0=50,W=600,Y0=15,H=180,bw=W/N;let mx=0;for(let x=0;x<N;x++)mx=Math.max(mx,ex[x],est[x]);mx=Math.ceil(mx*10)/10;
+ for(let j=0;j<=4;j++){const y=Y0+H-H*j/4;el('line',{x1:X0,y1:y,x2:X0+W,y2:y,stroke:'#888','stroke-width':0.3},g);el('text',{x:X0-6,y:y,'text-anchor':'end','dominant-baseline':'central',class:'m'},g).textContent=Math.round(mx*j/4*100)+'%'}
+ for(let x=0;x<N;x++){const bx=X0+x*bw;if(est[x]>0)el('rect',{x:bx+1,y:Y0+H-H*est[x]/mx,width:bw-2,height:H*est[x]/mx,fill:'#55A868'},g);
+  if(ex[x]>1e-9)el('circle',{cx:bx+bw/2,cy:Y0+H-H*ex[x]/mx,r:3,fill:'var(--fg)'},g);
+  if((x-S)%4===0)el('text',{x:bx+bw/2,y:Y0+H+16,'text-anchor':'middle',class:'m'},g).textContent=x-S}
+ el('text',{x:X0+W/2,y:Y0+H+34,'text-anchor':'middle',class:'m'},g).textContent='출발점에서의 거리 (초록 막대 = 측정해서 센 값, 점 = 정확한 값)';
+ ro.innerHTML='<div><span class="k">이번 오차</span><b>'+tv(est).toFixed(3)+'</b> (0 = 정확한 분포와 같음, 1 = 완전히 다름) &nbsp; '+T+'걸음, 32칸, H+S 동전</div>'+
+  '<div><span class="k">해 보기</span>🎲를 여러 번 눌러 보세요. 측정 횟수가 적을수록 막대가 크게 흔들립니다</div>';
+}
+function errPlot(){
+ R.querySelector('.s2').style.display='';g2.innerHTML='';const X0=60,W=560,Y0=15,H=170,REP=30;
+ const lx=v=>X0+W*(Math.log10(v)-1)/(Math.log10(20000)-1),ly=v=>Y0+H*(Math.log10(0.5)-Math.log10(v))/(Math.log10(0.5)-Math.log10(0.002));
+ [0.002,0.01,0.05,0.2].forEach(v=>{el('line',{x1:X0,y1:ly(v),x2:X0+W,y2:ly(v),stroke:'#888','stroke-width':0.3},g2);el('text',{x:X0-6,y:ly(v),'text-anchor':'end','dominant-baseline':'central',class:'m'},g2).textContent=v});
+ [10,100,1000,10000].forEach(v=>el('text',{x:lx(v),y:Y0+H+16,'text-anchor':'middle',class:'m'},g2).textContent=v.toLocaleString());
+ el('text',{x:X0+W/2,y:Y0+H+34,'text-anchor':'middle',class:'m'},g2).textContent='측정 횟수 (로그 눈금) · 점 = '+REP+'번 반복한 평균 오차 · 점선 = 1/√측정 횟수에 비례';
+ const pts=SH.map(n=>{let e=0;for(let r=0;r<REP;r++)e+=tv(sample(n));return [n,e/REP]});
+ const c=pts[4][1]*Math.sqrt(pts[4][0]);
+ el('polyline',{points:SH.map(n=>lx(n)+','+ly(c/Math.sqrt(n))).join(' '),fill:'none',stroke:'#D85A30','stroke-width':1.5,'stroke-dasharray':'6 4'},g2);
+ pts.forEach(([n,e])=>el('circle',{cx:lx(n),cy:ly(e),r:4.5,fill:'#55A868'},g2));
+ const e100=pts[3][1],e1e4=pts[9][1];
+ ro.innerHTML+='<div><span class="k">오차 그래프</span>100번 '+e100.toFixed(3)+' → 10,000번 '+e1e4.toFixed(3)+': 측정을 100배 늘리면 오차는 약 '+(e100/e1e4).toFixed(1)+'배 줄어듭니다 (√100 = 10)</div>';
+}
+draw();"""
+    _show("s", "", body, script, {"STEPS0": str(steps), "SHOTS0": str(int(shots))})
