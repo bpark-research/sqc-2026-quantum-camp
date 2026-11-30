@@ -563,42 +563,72 @@ draw();"""
 
 
 # ---------------------------------------------------------------- Part 5 그림
-def show_hypercube(steps=4):
-    """4차원 하이퍼큐브(꼭짓점 16개) 위에서 0000 출발. 걸음 슬라이더로 양자(그로버 동전)와 고전의 꼭짓점별 확률을 비교한다.
+def show_hypercube(steps=4, mode="spread", marked=10):
+    """4차원 하이퍼큐브(꼭짓점 16개) 위의 양자 보행.
 
-    steps : 처음 보여 줄 걸음 수 (0 ~ 12)
+    mode   : "spread" = 0000에서 출발해 반대편 1111까지 퍼지기 (양자 대 고전 랜덤 워크)
+             "search" = SKW 탐색. 표시한 꼭짓점 하나에서만 동전 대신 −1을 곱한다.
+                        그림에서 꼭짓점을 눌러 표시를 옮길 수 있다
+    steps  : 처음 보여 줄 걸음 수 (0 ~ 12)
+    marked : 탐색 모드에서 표시할 꼭짓점 번호 (0 ~ 15)
     """
     steps = int(steps) if isinstance(steps, (int, float)) and 0 <= steps <= 12 else 4
+    marked = int(marked) if isinstance(marked, (int, float)) and 0 <= marked <= 15 else 10
     body = r"""
 <div class="bt">걸음 <input class="sl" type="range" min="0" max="12" step="1" style="width:240px"> <b class="sv"></b></div>
+<div class="bt">모드: <button class="m1">퍼짐 (0000 → 1111)</button><button class="m2">탐색 (SKW)</button></div>
 <svg width="100%" viewBox="0 0 680 330"><g class="g"></g></svg>
 <div class="ro"></div>"""
     script = r"""
-const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl');let T=STEPS0;sl.value=T;sl.oninput=()=>{T=+sl.value;draw()};
-// 양자: amp[v][c] 실수 (그로버 동전), 시작 coin 균등 1/2
-const Q=[],C=[];(function(){let a=Array.from({length:16},()=>[0,0,0,0]);a[0]=[.5,.5,.5,.5];
- let p=new Array(16).fill(0);p[0]=1;
+const g=R.querySelector('.g'),ro=R.querySelector('.ro'),sl=R.querySelector('.sl');let T=STEPS_0,MODE=MODE_0,MK=MARK_0;sl.value=T;
+sl.oninput=()=>{T=+sl.value;draw()};R.querySelector('.m1').onclick=()=>{MODE='spread';draw()};R.querySelector('.m2').onclick=()=>{MODE='search';draw()};
+function spread(){const Q=[],C=[];let a=Array.from({length:16},()=>[0,0,0,0]);a[0]=[.5,.5,.5,.5];let p=new Array(16).fill(0);p[0]=1;
  for(let t=0;t<=12;t++){Q.push(a.map(r=>r.reduce((s,x)=>s+x*x,0)));C.push(p.slice());
   const b=Array.from({length:16},()=>[0,0,0,0]);
   for(let v=0;v<16;v++){const m=(a[v][0]+a[v][1]+a[v][2]+a[v][3])/2;for(let j=0;j<4;j++)b[v^(1<<j)][j]+=m-a[v][j]}
-  a=b;const q=new Array(16).fill(0);for(let v=0;v<16;v++)for(let j=0;j<4;j++)q[v^(1<<j)]+=p[v]/4;p=q}})();
+  a=b;const q=new Array(16).fill(0);for(let v=0;v<16;v++)for(let j=0;j<4;j++)q[v^(1<<j)]+=p[v]/4;p=q}return {Q,C}}
+function search(mk){const Q=[];let a=Array.from({length:16},()=>[.125,.125,.125,.125]);
+ for(let t=0;t<=12;t++){Q.push(a.map(r=>r.reduce((s,x)=>s+x*x,0)));const b=Array.from({length:16},()=>[0,0,0,0]);
+  for(let v=0;v<16;v++){const m=(a[v][0]+a[v][1]+a[v][2]+a[v][3])/2;for(let j=0;j<4;j++)b[v^(1<<j)][j]+=(v===mk?-a[v][j]:m-a[v][j])}a=b}return Q}
+const SP=spread();
 function pos(v,cx,cy){const b=[v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1],s=b[3]?0.42:1;
- let x=(b[0]?1:-1)*95*s+(b[2]?32:-32)*s,y=(b[1]?1:-1)*85*s+(b[2]?-26:26)*s;return [cx+x,cy+y]}
+ return [cx+(b[0]?1:-1)*95*s+(b[2]?32:-32)*s,cy+(b[1]?1:-1)*85*s+(b[2]?-26:26)*s]}
 const lab=v=>[(v>>3)&1,(v>>2)&1,(v>>1)&1,v&1].join('');
-function panel(P,cx,cy,title,col){
+function cube(P,cx,cy,title,col,target,tag,click){
  el('text',{x:cx,y:22,'text-anchor':'middle'},g).textContent=title;
  for(let v=0;v<16;v++)for(let j=0;j<4;j++){const w=v^(1<<j);if(w>v){const [x1,y1]=pos(v,cx,cy),[x2,y2]=pos(w,cx,cy);el('line',{x1,y1,x2,y2,stroke:'#888','stroke-width':0.6,opacity:0.6},g)}}
- for(let v=0;v<16;v++){const [x,y]=pos(v,cx,cy),r=3+22*Math.sqrt(P[v]);
-  el('circle',{cx:x,cy:y,r:r,fill:col,opacity:P[v]>1e-9?0.85:0.15,stroke:v===15?'#D85A30':'none','stroke-width':3},g);
-  if(v===0||v===15)el('text',{x:x+(v?14:-14),y:y+(v?-14:18),'text-anchor':'middle',class:'m'},g).textContent=lab(v)+(v?' 목표':' 출발')}}
+ for(let v=0;v<16;v++){const [x,y]=pos(v,cx,cy),r=3+22*Math.sqrt(P[v]);const gg=el('g',{style:click?'cursor:pointer':''},g);
+  el('circle',{cx:x,cy:y,r:Math.max(r,9),fill:'transparent'},gg);
+  el('circle',{cx:x,cy:y,r:r,fill:col,opacity:P[v]>1e-9?0.85:0.15,stroke:v===target?'#D85A30':'none','stroke-width':3},gg);
+  if(v===target||(tag&&v===0))el('text',{x:x+14,y:y-14,'text-anchor':'middle',class:'m'},gg).textContent=lab(v)+(v===target?' '+tag:' 출발');
+  if(click)gg.onclick=()=>click(v)}}
+const pc=v=>(v*100).toFixed(1)+'%';
 function draw(){R.querySelector('.sv').textContent=T;g.innerHTML='';
- panel(Q[T],170,175,'양자 보행 (그로버 동전)','#4C72B0');panel(C[T],510,175,'고전 랜덤 워크','#888');
- const pc=v=>(v*100).toFixed(1)+'%';
- ro.innerHTML='<div><span class="k">1111 도착</span>양자 <b>'+pc(Q[T][15])+'</b> · 고전 <b>'+pc(C[T][15])+'</b> &nbsp; (동그라미 크기 = 확률, 주황 테두리 = 목표 1111)</div>'+
-  '<div><span class="k">읽는 법</span>바깥 정육면체 = 맨 앞자리 0, 안쪽 정육면체 = 맨 앞자리 1. 선은 한 자리만 다른 꼭짓점끼리. 0000에서 1111까지 최단 4걸음</div>'+
-  (T===4?'<div><span class="k">4걸음</span>최단 경로 24개(4 × 3 × 2 × 1)의 화살표가 1111에서 같은 방향으로 만나 커집니다</div>':'');}
+ R.querySelector('.m1').classList.toggle('on',MODE==='spread');R.querySelector('.m2').classList.toggle('on',MODE==='search');
+ if(MODE==='spread'){
+  cube(SP.Q[T],170,175,'양자 보행 (그로버 동전)','#4C72B0',15,'목표');cube(SP.C[T],510,175,'고전 랜덤 워크','#888',15,'목표');
+  ro.innerHTML='<div><span class="k">1111 도착</span>양자 <b>'+pc(SP.Q[T][15])+'</b> · 고전 <b>'+pc(SP.C[T][15])+'</b> &nbsp; (동그라미 크기 = 확률, 주황 테두리 = 목표 1111)</div>'+
+   '<div><span class="k">읽는 법</span>바깥 정육면체 = 맨 앞자리 0, 안쪽 정육면체 = 맨 앞자리 1. 선은 한 자리만 다른 꼭짓점끼리. 0000에서 1111까지 최단 4걸음</div>'+
+   (T===4?'<div><span class="k">4걸음</span>최단 경로 24개(4 × 3 × 2 × 1)의 화살표가 1111에서 같은 방향으로 만나 커집니다</div>':'');
+  return}
+ const Q=search(MK);
+ cube(Q[T],170,175,'양자 탐색 (SKW) · 꼭짓점을 눌러 표시 옮기기','#4C72B0',MK,'표시',v=>{MK=v;draw()});
+ // 오른쪽: 표시된 꼭짓점이 나올 확률, 걸음(= 검사기 사용 횟수)별
+ const X0=380,W=270,Y0=40,H=220,px=k=>X0+W*k/12,py=v=>Y0+H-H*v/0.5;
+ el('text',{x:X0+W/2,y:22,'text-anchor':'middle'},g).textContent='표시된 꼭짓점을 찾을 확률';
+ [0,0.1,0.2,0.3,0.4,0.5].forEach(v=>{el('line',{x1:X0,y1:py(v),x2:X0+W,y2:py(v),stroke:'#888','stroke-width':0.3},g);el('text',{x:X0-6,y:py(v),'text-anchor':'end','dominant-baseline':'central',class:'m'},g).textContent=Math.round(v*100)+'%'});
+ for(let k=0;k<=12;k+=2)el('text',{x:px(k),y:Y0+H+14,'text-anchor':'middle',class:'m'},g).textContent=k;
+ el('text',{x:X0+W/2,y:Y0+H+30,'text-anchor':'middle',class:'m'},g).textContent='검사기를 부른 횟수 (= 걸음 수)';
+ let lq='',lc='';for(let k=0;k<=12;k++){lq+=(k?' ':'')+px(k)+','+py(Q[k][MK]);lc+=(k?' ':'')+px(k)+','+py(Math.min(0.5,k/16))}
+ el('polyline',{points:lc,fill:'none',stroke:'#888','stroke-width':2.5},g);el('polyline',{points:lq,fill:'none',stroke:'#4C72B0','stroke-width':2.5},g);
+ el('line',{x1:px(T),y1:Y0,x2:px(T),y2:Y0+H,stroke:'#D85A30','stroke-width':1,'stroke-dasharray':'3 3'},g);
+ ro.innerHTML='<div><span class="k">지금 '+T+'걸음</span>표시된 '+lab(MK)+'이 나올 확률: 양자 <b>'+pc(Q[T][MK])+'</b> · 고전(검사기로 꼭짓점 '+T+'개를 하나씩 확인) <b>'+pc(Math.min(1,T/16))+'</b> · 무작정 찍기 6.3%</div>'+
+  (T>5?'<div><span class="k">주의</span>양자 탐색은 너무 오래 걸으면 확률이 다시 흩어집니다. 언제 멈춰 측정할지(약 √N 걸음)를 미리 알아야 합니다</div>':'')+
+  '<div><span class="k">표시란?</span>실제로는 사람이 답을 찍는 게 아니라 <b>\'이 꼭짓점이 조건을 만족하나?\'를 검사하는 회로(오라클)</b>가 이 자리를 대신합니다. 검사기는 답이 어딘지 몰라도 됩니다</div>'+
+  '<div><span class="k">정직하게</span>꼭짓점 16개에서는 차이가 작습니다. 꼭짓점이 N개면 고전은 검사기를 약 N번, 양자 탐색은 약 √N번 부르면 되므로, N이 클수록 차이가 벌어집니다</div>';
+}
 draw();"""
-    _show("h", "", body, script, {"STEPS0": str(steps)})
+    _show("h", "", body, script, {"STEPS_0": str(steps), "MODE_0": "'search'" if mode == "search" else "'spread'", "MARK_0": str(marked)})
 
 
 def show_network(t=2.5, start=0):
