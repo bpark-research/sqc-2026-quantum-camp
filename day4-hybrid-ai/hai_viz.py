@@ -9,6 +9,9 @@ JupyterLab과 VS Code에서 동작하며, 추가 패키지가 필요 없습니�
     show_bench(...)             CPU·GPU 실행 시간 그래프와 "2큐비트마다 몇 배?" 정답
     show_tiny_explorer(angles)  tiny 회로의 각도 → 진폭 화살표 → ⟨Z⟩, x.ctrl 뒤 확률
     load_bench_ref()            강사 서버(ibs-a100)에서 미리 잰 벤치마크 결과 불러오기
+    show_batch_latency(...)     하나씩 보내기와 묶어 보내기를 통신 지연에 따라 비교 (Part 2)
+    show_molecule_encoding(...) 분자 특성 4개 → 각도 4개 → 큐비트, Lipinski 기준선 (Part 2)
+    show_pqc_anatomy(layers)    pqc 회로를 블록별로 나눠 보기 (Part 2)
 """
 from IPython.display import HTML, display
 import json
@@ -446,3 +449,168 @@ q('.z0').onclick=()=>{obs=0;draw()};q('.z1').onclick=()=>{obs=1;draw()};
 draw();
 """
     _show("t", css, body, script, {"A0": f"{a0:.2f}", "A1": f"{a1:.2f}"})
+
+
+# ─────────────────────────────────────────────────────────────
+# Part 2
+# ─────────────────────────────────────────────────────────────
+def show_batch_latency(t_one, t_batch, n=500):
+    """하나씩 보내기와 한 번에 보내기를, 호출 한 번당 통신 지연을 바꿔 가며 비교한다.
+
+    t_one, t_batch : 셀에서 잰 시간(초). 하나씩 n번 / 한 번에 n개
+    n              : 보낸 데이터 수
+    걸리는 시간 = 잰 계산 시간 + 통신 지연 × 호출 수 (지연은 가정한 값)
+    """
+    css = r"""
+#WID input[type=range]{width:260px}
+#WID table{border-collapse:collapse;font-size:14px;margin-top:4px}
+#WID td{padding:3px 14px 3px 0}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt">호출 한 번당 통신 지연 <input type="range" min="0" max="100" step="1" value="0"> <b class="lv"></b></div>
+ <div class="bt">예시: <button data-l="0">내 컴퓨터 안 (0 ms)</button><button data-l="1">같은 건물 서버 (1 ms)</button><button data-l="20">먼 서버 (20 ms)</button><button data-l="100">해외 클라우드 (100 ms)</button></div>
+ <svg width="100%" viewBox="0 0 680 150"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const T1=TONE,T2=TBAT,N=NN,sl=q('input'),g=q('.g');
+const rows=[['하나씩 '+N+'번',N,T1],['한 번에 '+N+'개',1,T2]],bars=[];
+rows.forEach((r,i)=>{const y=20+i*60;el('text',{x:0,y:y+18},g).textContent=r[0];
+ const a=el('rect',{x:130,y:y,width:0,height:26,rx:3,fill:'#378ADD'},g),b=el('rect',{x:130,y:y,width:0,height:26,rx:3,fill:'#D85A30'},g);
+ const t=el('text',{x:0,y:y+18,'font-weight':'600'},g);bars.push([a,b,t])});
+const lg=el('text',{x:130,y:146,class:'m'},g);lg.textContent='파랑 = 셀에서 잰 계산 시간 · 주황 = 통신 지연 × 호출 수 (가정)';
+function fmt(s){return s<1?(s*1000).toFixed(0)+' ms':s<120?s.toFixed(1)+' 초':(s/60).toFixed(1)+' 분'}
+function draw(){const L=+sl.value/1000;q('.lv').textContent=sl.value+' ms';
+ const tot=rows.map(r=>[r[2],r[1]*L]),mx=Math.max(...tot.map(t=>t[0]+t[1]),1e-9);
+ tot.forEach(([c,l],i)=>{const w=500;const a=w*c/mx,b=w*l/mx;bars[i][0].setAttribute('width',a);bars[i][1].setAttribute('x',130+a);bars[i][1].setAttribute('width',b);
+  bars[i][2].setAttribute('x',130+a+b+8);bars[i][2].textContent=fmt(c+l)});
+ const it=400,m=200,one=it*m*L,bat=it*L;
+ q('.rd').innerHTML='<span class="k">이 셀의 '+N+'개</span>하나씩 '+fmt(T1+N*L)+' · 한 번에 '+fmt(T2+L)+'<br>'+
+  '<span class="k">Part 3 학습이라면</span>400번 반복 × 분자 '+m+'개: 하나씩 보내면 통신만 <b>'+fmt(one)+'</b>, 묶어 보내면 <b>'+fmt(bat)+'</b>'+
+  (L===0?'<br>지연을 0에서 올려 보세요. 내 컴퓨터 안에서는 차이가 없지만, 원격 GPU 서버나 실제 QPU에서는 호출할 때마다 지연이 붙습니다.':'');}
+sl.oninput=draw;R.querySelectorAll('button[data-l]').forEach(b=>b.onclick=()=>{sl.value=b.dataset.l;draw()});draw();
+"""
+    _show("l", css, body, script, {"TONE": repr(float(t_one)), "TBAT": repr(float(t_batch)), "NN": str(int(n))})
+
+
+def show_molecule_encoding(X_raw, labels, lo, hi, idx=0):
+    """분자 하나를 골라 특성 4개 → 각도 4개 → 큐비트 4개로 넣는 과정을 보여 준다.
+
+    각 다이얼은 ry 회전 각도(0 = |0⟩ 쪽, π = |1⟩ 쪽)이고, 빨간 눈금은 Lipinski 기준선이 각도로 바뀐 자리다.
+    X_raw  : (분자 수, 4) 특성 배열 [MW, logP, HBD, HBA]
+    labels : 정답 라벨 (1 = 약물 유사)
+    lo, hi : encode에 쓴 최솟값·최댓값
+    idx    : 처음 보여 줄 분자 번호
+    """
+    data = [[round(float(v), 2) for v in r] for r in X_raw]
+    css = r"""
+#WID input[type=range]{width:240px}
+#WID .lab{display:inline-block;padding:2px 10px;border-radius:6px;color:#fff;font-weight:600}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt">분자 번호 <button class="pv">◀</button><input type="range" min="0" max="NMAX" value="I0"><button class="nx">▶</button> <b class="iv"></b>
+  <span style="width:10px"></span><button class="f1">약물 유사 예</button><button class="f0">아닌 예</button></div>
+ <svg width="100%" viewBox="0 0 680 250"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const D=DATA,Y=LABS,LO=LOV,HI=HIV,F=['MW','logP','HBD','HBA'],FK=['분자량','기름에 녹는 정도','수소결합 주개','수소결합 받개'],TH=[500,5,5,10];
+const ang=(v,k)=>(v-LO[k])/(HI[k]-LO[k])*Math.PI,sl=q('input'),g=q('.g');
+const CX=[60,230,400,570],CY=125,RR=62,ND=[],TX=[],SUB=[],HD=[];
+function pt(t,r,cx){return [cx+r*Math.sin(t),CY-r*Math.cos(t)]}
+function arc(t0,t1,r,cx){const [x0,y0]=pt(t0,r,cx),[x1,y1]=pt(t1,r,cx);return 'M'+x0+','+y0+' A'+r+','+r+' 0 0 1 '+x1+','+y1}
+CX.forEach((cx,k)=>{HD.push(el('text',{x:cx,y:22,'font-weight':'600'},g));
+ el('path',{d:arc(0,Math.PI,RR,cx),fill:'none',stroke:'#888','stroke-width':1},g);
+ const tt=ang(TH[k],k);el('path',{d:arc(tt,Math.PI,RR,cx),fill:'none',stroke:'#D85A30','stroke-width':6,opacity:.25},g);
+ const [a,b]=pt(tt,RR-8,cx),[c,d]=pt(tt,RR+8,cx);el('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#D85A30','stroke-width':2},g);
+ const [lx,ly]=pt(tt,RR+14,cx);el('text',{x:lx,y:ly+4,class:'m'},g).textContent='기준 '+TH[k];
+ el('text',{x:cx-6,y:CY-RR+4,'text-anchor':'end',class:'m'},g).textContent='0 |0⟩';
+ el('text',{x:cx-6,y:CY+RR+4,'text-anchor':'end',class:'m'},g).textContent='π |1⟩';
+ el('line',{x1:cx,y1:CY-RR,x2:cx,y2:CY+RR,stroke:'#888','stroke-width':.5,'stroke-dasharray':'3 4'},g);
+ ND.push(el('line',{x1:cx,y1:CY,x2:cx,y2:CY,'stroke-width':3,'stroke-linecap':'round'},g));el('circle',{cx:cx,cy:CY,r:3,fill:'#888'},g);
+ TX.push(el('text',{x:cx,y:CY+RR+30},g));SUB.push(el('text',{x:cx,y:CY+RR+48,class:'m'},g));});
+function draw(){const i=+sl.value,r=D[i];q('.iv').textContent=i+'번';let v=0;const bad=[];
+ r.forEach((x,k)=>{const t=ang(x,k),over=x>TH[k],[ex,ey]=pt(t,RR-4,CX[k]);if(over){v++;bad.push(F[k])}
+  ND[k].setAttribute('x2',ex);ND[k].setAttribute('y2',ey);ND[k].setAttribute('stroke',over?'#D85A30':'#1D9E75');
+  HD[k].textContent='q['+k+'] '+F[k]+' '+x;TX[k].textContent='θ = '+t.toFixed(2);SUB[k].textContent='⟨Z⟩ = cos θ = '+Math.cos(t).toFixed(2)});
+ const lab=v<=1?1:0,ok=lab===Y[i];
+ q('.rd').innerHTML='<span class="k">기준 넘은 특성</span>'+(v?bad.join(', ')+' ('+v+'개)':'없음')+'<br>'+
+  '<span class="k">규칙으로 판정</span><span class="lab" style="background:'+(lab?'#1D9E75':'#D85A30')+'">'+(lab?'1 약물 유사':'0 약물 유사 아님')+'</span> (2개 이상 넘으면 0)'+
+  (ok?'':' ⚠ 데이터 라벨과 다름')+'<br><span class="k">읽는 법</span>바늘이 빨간 구역에 들어가면 그 특성이 기준을 넘은 것입니다. Lipinski 규칙이 <b>각도 위의 선</b>으로 바뀌었어요. 모델이 오후에 배울 것은 이 선들입니다.';}
+sl.oninput=draw;q('.pv').onclick=()=>{sl.value=Math.max(0,+sl.value-1);draw()};q('.nx').onclick=()=>{sl.value=Math.min(D.length-1,+sl.value+1);draw()};
+function find(l){const s=+sl.value;for(let j=1;j<=D.length;j++){const k=(s+j)%D.length;if(Y[k]===l){sl.value=k;draw();return}}}
+q('.f1').onclick=()=>find(1);q('.f0').onclick=()=>find(0);draw();
+"""
+    _show("e", css, body, script, {"DATA": json.dumps(data), "LABS": json.dumps([int(v) for v in labels]),
+                                   "LOV": json.dumps([float(v) for v in lo]), "HIV": json.dumps([float(v) for v in hi]),
+                                   "NMAX": str(len(data) - 1), "I0": str(int(idx))})
+
+
+def show_pqc_anatomy(layers=1):
+    """pqc 회로를 블록(데이터 인코딩 · 학습 회전 · 얽힘 · 데이터 재입력 · 측정과 고전 출력층)으로 나눠 보여 준다.
+
+    블록 버튼을 누르면 그 부분만 강조되고 설명이 나온다. 층 수 버튼으로 회로가 어떻게 길어지는지 본다.
+    layers : 처음 보여 줄 층 수 (1 ~ 3)
+    """
+    try:
+        layers = min(max(int(layers), 1), 3)
+    except (TypeError, ValueError):
+        layers = 1
+    css = r"""
+#WID g.blk{transition:opacity .2s}
+#WID g.blk.dim{opacity:.15}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt">층 수 <button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button></div>
+ <div class="bt">블록 <button data-b="all">전체</button><button data-b="enc">데이터 인코딩</button><button data-b="lrn">학습 회전</button><button data-b="ent">얽힘</button><button data-b="re">데이터 재입력</button><button data-b="out">측정 · 고전 출력</button></div>
+ <svg width="100%" viewBox="0 0 680 230"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';const svg=q('svg');
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const C={enc:'#378ADD',lrn:'#D85A30',ent:'#7F77DD',re:'#378ADD',out:'#1D9E75'};
+const INFO={
+ all:'회로 전체입니다. 블록 버튼을 눌러 한 부분씩 보세요.',
+ enc:'<b>데이터 인코딩</b>: 2-2에서 본 그대로, 분자 특성 4개를 각도로 바꿔 ry로 넣습니다. 분자마다 값이 다르고, <b>학습되지 않습니다</b>.',
+ lrn:'<b>학습 회전</b> ry(θ), rz(θ): 신경망의 가중치에 해당합니다. 큐비트마다 2개, 층마다 8개. 오후에 최적화기가 바꾸는 값이 바로 이 θ입니다. 모든 분자에 같은 θ를 씁니다.',
+ ent:'<b>얽힘</b> x.ctrl 고리 (q0→q1→q2→q3→q0): 특성끼리 정보를 섞습니다. 이게 없으면 큐비트 4개가 따로 놀아서, 모델이 특성을 하나씩만 봅니다. Part 1 셀 14에서 Z1을 눌렀을 때 q[0]의 각도가 q[1]의 값에 섞여 들어간 것과 같은 일입니다.',
+ re:'<b>데이터 재입력</b>: 같은 특성을 한 번 더 넣습니다. 회전이 겹치면서, 한 번만 넣을 때의 cos θ보다 복잡한 모양의 판단 경계를 만들 수 있습니다.',
+ out:'<b>측정 · 고전 출력층</b>: 큐비트마다 ⟨Zᵢ⟩를 재서 숫자 4개를 받고(Part 1 1-5의 observe), 고전 가중치 w 4개와 b 1개로 묶어 시그모이드로 0~1 확률을 냅니다. 양자 층 + 고전 층 = 하이브리드 모델.'};
+let L=LAY0,B='all';
+function draw(){const g=q('.g');g.innerHTML='';
+ const Y=[40,80,120,160],x0=50,wEnc=56,wL=86,wE=120,wR=56,gap=10,per=wL+wE+wR+3*gap,xEnd=x0+wEnc+gap+L*per,W=xEnd+230;
+ svg.setAttribute('viewBox','0 0 '+W+' 230');
+ Y.forEach((y,i)=>{el('text',{x:0,y:y+5},g).textContent='q'+i;el('line',{x1:30,y1:y,x2:xEnd+60,y2:y,stroke:'#888'},g)});
+ function blk(cls,x,w,lab){const b=el('g',{class:'blk '+cls},g);el('rect',{x:x,y:20,width:w,height:160,rx:6,fill:C[cls],opacity:.08,stroke:C[cls]},b);
+  el('text',{x:x+w/2,y:200,'text-anchor':'middle',class:'m'},b).textContent=lab;return b}
+ function gate(p,x,y,t,c){el('rect',{x:x-24,y:y-12,width:48,height:24,rx:4,fill:c},p);const e=el('text',{x:x,y:y+5,'text-anchor':'middle'},p);e.textContent=t;e.style.fill='#fff';e.style.fontSize='12px'}
+ let x=x0;const be=blk('enc',x,wEnc,'인코딩');Y.forEach((y,i)=>gate(be,x+wEnc/2,y,'ry(f'+i+')',C.enc));x+=wEnc+gap;
+ for(let l=0;l<L;l++){
+  const bl=blk('lrn',x,wL,'학습 '+(l+1));Y.forEach(y=>{gate(bl,x+22,y,'ry(θ)',C.lrn);gate(bl,x+wL-22,y,'rz(θ)',C.lrn)});x+=wL+gap;
+  const bn=blk('ent',x,wE,'얽힘 '+(l+1));[0,1,2,3].forEach(i=>{const cx=x+18+i*28,yc=Y[i],yt=Y[(i+1)%4];
+   el('line',{x1:cx,y1:yc,x2:cx,y2:yt,stroke:C.ent,'stroke-width':2},bn);el('circle',{cx:cx,cy:yc,r:5,fill:C.ent},bn);
+   el('circle',{cx:cx,cy:yt,r:10,fill:'none',stroke:C.ent,'stroke-width':2},bn);el('line',{x1:cx-10,y1:yt,x2:cx+10,y2:yt,stroke:C.ent,'stroke-width':2},bn);el('line',{x1:cx,y1:yt-10,x2:cx,y2:yt+10,stroke:C.ent,'stroke-width':2},bn)});x+=wE+gap;
+  const br=blk('re',x,wR,'재입력 '+(l+1));Y.forEach((y,i)=>gate(br,x+wR/2,y,'ry(f'+i+')',C.re));x+=wR+gap;}
+ const bo=el('g',{class:'blk out'},g);
+ Y.forEach((y,i)=>{el('rect',{x:xEnd+10,y:y-12,width:50,height:24,rx:4,fill:C.out},bo);const e=el('text',{x:xEnd+35,y:y+5,'text-anchor':'middle'},bo);e.textContent='⟨Z'+i+'⟩';e.style.fill='#fff';e.style.fontSize='12px';
+  el('line',{x1:xEnd+60,y1:y,x2:xEnd+100,y2:100,stroke:C.out},bo)});
+ el('rect',{x:xEnd+100,y:72,width:120,height:56,rx:6,fill:'none',stroke:C.out,'stroke-width':2},bo);
+ el('text',{x:xEnd+160,y:96,'text-anchor':'middle'},bo).textContent='σ(Σ wᵢ⟨Zᵢ⟩ + b)';el('text',{x:xEnd+160,y:116,'text-anchor':'middle',class:'m'},bo).textContent='약물 유사 확률';
+ el('text',{x:xEnd+160,y:200,'text-anchor':'middle',class:'m'},bo).textContent='측정 · 고전 출력';
+ R.querySelectorAll('g.blk').forEach(b=>b.classList.toggle('dim',B!=='all'&&!b.classList.contains(B)));
+ R.querySelectorAll('button[data-l]').forEach(b=>b.classList.toggle('on',+b.dataset.l===L));
+ R.querySelectorAll('button[data-b]').forEach(b=>b.classList.toggle('on',b.dataset.b===B));
+ const nt=8*L,gates=4+16*L;
+ q('.rd').innerHTML=INFO[B]+'<br><span class="k">층 '+L+'개일 때</span>학습 각도 θ <b>'+nt+'</b>개 + 고전 w·b <b>5</b>개 = 학습할 숫자 <b>'+(nt+5)+'</b>개 · 게이트 '+gates+'개';}
+R.querySelectorAll('button[data-l]').forEach(b=>b.onclick=()=>{L=+b.dataset.l;draw()});
+R.querySelectorAll('button[data-b]').forEach(b=>b.onclick=()=>{B=b.dataset.b;draw()});draw();
+"""
+    _show("q", css, body, script, {"LAY0": str(layers)})
