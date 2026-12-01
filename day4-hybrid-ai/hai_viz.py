@@ -273,15 +273,15 @@ def show_bench(cpu_sizes, t_cpu, gpu_sizes=None, t_gpu=None, ref=None):
     gpu_sizes, t_gpu : 내 환경에서 잰 GPU 결과 (GPU가 없으면 None)
     ref              : load_bench_ref()로 불러온 강사 서버 결과 (점선으로 표시, 없으면 None)
     """
-    series = [{"name": "내 CPU (qpp-cpu)", "n": list(cpu_sizes), "t": [float(v) for v in t_cpu], "c": "#378ADD", "dash": ""}]
+    series = [{"name": "내 CPU (qpp-cpu)", "n": list(cpu_sizes), "t": [float(v) for v in t_cpu], "c": "#378ADD", "dash": "", "grp": "내 환경", "kind": "cpu"}]
     if gpu_sizes and t_gpu:
-        series.append({"name": "내 GPU (nvidia)", "n": list(gpu_sizes), "t": [float(v) for v in t_gpu], "c": "#1D9E75", "dash": ""})
+        series.append({"name": "내 GPU (nvidia)", "n": list(gpu_sizes), "t": [float(v) for v in t_gpu], "c": "#1D9E75", "dash": "", "grp": "내 환경", "kind": "gpu"})
     if ref:
         lab = ref.get("label", "강사 서버")
         if ref.get("cpu"):
-            series.append({"name": lab + " CPU", "n": ref["cpu"]["n"], "t": ref["cpu"]["t"], "c": "#378ADD", "dash": "5 4"})
+            series.append({"name": lab + " CPU", "n": ref["cpu"]["n"], "t": ref["cpu"]["t"], "c": "#378ADD", "dash": "5 4", "grp": lab, "kind": "cpu"})
         if ref.get("gpu"):
-            series.append({"name": lab + " GPU", "n": ref["gpu"]["n"], "t": ref["gpu"]["t"], "c": "#1D9E75", "dash": "5 4"})
+            series.append({"name": lab + " GPU", "n": ref["gpu"]["n"], "t": ref["gpu"]["t"], "c": "#1D9E75", "dash": "5 4", "grp": lab, "kind": "gpu"})
     note = ref.get("note", "") if ref else ""
     css = r"""
 #WID .lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin:2px 0 4px}
@@ -319,11 +319,19 @@ S.forEach((s,si)=>{let d='';s.n.forEach((n,i)=>{d+=(i?'L':'M')+X(n)+','+Y(s.t[i]
   const f=Math.pow(s.t[i]/s.t[i-1],2/dn);const tx=el('text',{x:(X(s.n[i])+X(s.n[i-1]))/2,y:(Y(s.t[i])+Y(s.t[i-1]))/2+(s.dash?18:-8),'text-anchor':'middle'},rl);
   tx.textContent='×'+(f>=10?f.toFixed(0):f.toFixed(1));tx.style.fill=s.c;tx.style.fontSize='13px';tx.style.fontWeight='600'}});
 q('.lg').innerHTML=S.map(s=>'<span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="'+s.c+'" stroke-width="2.5" stroke-dasharray="'+s.dash+'"/></svg>'+s.name+'</span>').join('');
+function cross(){const out=[];[...new Set(S.map(s=>s.grp))].forEach(g=>{
+ const c=S.find(s=>s.grp===g&&s.kind==='cpu'),u=S.find(s=>s.grp===g&&s.kind==='gpu');if(!c||!u)return;
+ const tc=n=>c.t[c.n.indexOf(n)],tu=n=>u.t[u.n.indexOf(n)],com=c.n.filter(n=>u.n.includes(n));if(!com.length)return;
+ const first=com.find(n=>tu(n)<tc(n)),last=com[com.length-1],sp=tc(last)/tu(last);
+ const umin=Math.min(...u.t),flat=u.n.filter((n,i)=>u.t[i]<3*umin).pop();
+ out.push('<b>'+g+'</b>: '+(first!==undefined?'GPU가 CPU를 처음 앞지른 건 <b>'+first+'큐비트</b>':'잰 범위에서는 GPU가 CPU를 앞지르지 못했습니다')+
+  ', '+last+'큐비트에서는 GPU가 약 <b>'+(sp>=10?Math.round(sp).toLocaleString():sp.toFixed(1))+'배</b> 빠릅니다. GPU 시간은 '+flat+'큐비트까지 거의 그대로입니다(준비 시간 구역).')});
+ return out.length?out.join('<br>')+'<br>':''}
 const base='점 위에 마우스를 올리면 시간이 보입니다.'+(NOTE?'<br>'+NOTE:'');
 q('.rd').innerHTML=base;
 q('.rt').onclick=()=>{const on=rl.style.display==='none';rl.style.display=on?'':'none';q('.rt').classList.toggle('on',on);
  q('.rd').innerHTML=on?'숫자는 <b>큐비트 2개당</b> 몇 배가 되는지입니다. 이론으로는 상태 수가 2×2 = <b>4배</b>이고, 큐비트가 늘면 게이트 수도 늘어 그보다 조금 더 커집니다.<br>'+
-  '배수가 4보다 훨씬 작은 구간(주로 GPU의 작은 회로)은 계산이 아니라 <b>준비 시간</b>이 대부분인 구간입니다. GPU는 일을 나눠 맡기는 준비 비용이 있어서, 작은 회로에서는 CPU보다 느릴 수도 있습니다.<br>'+base:base};
+  cross()+'배수가 4보다 훨씬 작은 구간(주로 GPU의 작은 회로)은 계산이 아니라 <b>준비 시간</b>이 대부분인 구간입니다. GPU는 일을 나눠 맡기는 준비 비용이 있어서, 작은 회로에서는 CPU보다 느릴 수도 있습니다.<br>'+base:base};
 q('.ov').onclick=()=>{const on=gz.style.display==='none';gz.style.display=on?'':'none';q('.ov').classList.toggle('on',on)};
 """
     _show("b", css, body, script, {"SERIES": json.dumps(series, ensure_ascii=False), "NOTETXT": json.dumps(note, ensure_ascii=False)})
