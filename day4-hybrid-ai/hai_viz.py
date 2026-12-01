@@ -7,6 +7,7 @@ JupyterLab과 VS Code에서 동작하며, 추가 패키지가 필요 없습니�
     show_hpc_stack()            set_target에 따라 코드가 어디서 실행되는지 (Slurm, QRMI·QDMI)
     show_memory_ladder(30)      큐비트 수별 상태 벡터 메모리와 장비별 한계
     show_bench(...)             CPU·GPU 실행 시간 그래프와 "2큐비트마다 몇 배?" 정답
+    show_tiny_explorer(angles)  tiny 회로의 각도 → 진폭 화살표 → ⟨Z⟩, x.ctrl 뒤 확률
     load_bench_ref()            강사 서버(ibs-a100)에서 미리 잰 벤치마크 결과 불러오기
 """
 from IPython.display import HTML, display
@@ -336,3 +337,112 @@ q('.rt').onclick=()=>{const on=rl.style.display==='none';rl.style.display=on?'':
 q('.ov').onclick=()=>{const on=gz.style.display==='none';gz.style.display=on?'':'none';q('.ov').classList.toggle('on',on)};
 """
     _show("b", css, body, script, {"SERIES": json.dumps(series, ensure_ascii=False), "NOTETXT": json.dumps(note, ensure_ascii=False)})
+
+
+# ─────────────────────────────────────────────────────────────
+# 1-5. tiny 회로: 각도 → 진폭 → ⟨Z⟩
+# ─────────────────────────────────────────────────────────────
+def show_tiny_explorer(angles=None):
+    """tiny 회로(ry(θ0), ry(θ1), x.ctrl)를 슬라이더로 움직여 본다.
+
+    ① 회전 직후 큐비트별 진폭 화살표: ry는 화살표의 '길이'(확률)를 바꾸고 방향(위상)은 그대로
+    ② 고른 관측량(Z0 또는 Z1)의 기대값 게이지와 cos 곡선
+    ③ x.ctrl 뒤 측정 확률 4칸 (q[0] q[1] 순서)
+    angles : 처음 보여 줄 [θ0, θ1]. 셀에서 넣은 angles를 그대로 넘기면 된다.
+    """
+    try:
+        a0, a1 = float(angles[0]), float(angles[1])
+    except (TypeError, ValueError, IndexError):
+        a0, a1 = 0.5, 1.2
+    a0 = min(max(a0, 0.0), 3.14)
+    a1 = min(max(a1, 0.0), 3.14)
+    css = r"""
+#WID .sl{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;font-size:14px;margin:4px 0 6px;max-width:520px}
+#WID .sl input{width:100%}
+#WID .sl b{min-width:52px;display:inline-block;text-align:right}
+"""
+    body = r"""
+<div id="WID">
+ <div class="sl"><span>θ0 → q[0]</span><input class="s0" type="range" min="0" max="3.14" step="0.01" value="A0"><b class="v0"></b>
+  <span>θ1 → q[1]</span><input class="s1" type="range" min="0" max="3.14" step="0.01" value="A1"><b class="v1"></b></div>
+ <div class="bt">θ0 바로 놓기 <button data-a="0">0</button><button data-a="1.5708">π/2</button><button data-a="3.1416">π</button>
+  <span style="width:14px"></span>재는 것: <button class="z0">Z0 (q[0])</button><button class="z1">Z1 (q[1])</button></div>
+ <svg width="100%" viewBox="0 0 680 480">
+  <defs><marker id="WID_h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+   <path d="M2 1L8 5L2 9" fill="none" stroke="#D85A30" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <text x="0" y="14" font-weight="600">① 회전 직후 (x.ctrl 전): 큐비트별 진폭 화살표</text>
+  <g class="arr"></g>
+  <text x="0" y="214" font-weight="600" class="t2"></text>
+  <g class="gauge"></g>
+  <text x="0" y="330" font-weight="600">③ x.ctrl 뒤 측정 확률 (문자열은 q[0] q[1] 순서)</text>
+  <g class="bars"></g>
+ </svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const s0=q('.s0'),s1=q('.s1');let obs=0;
+/* ① 화살표 4개 */
+const arr=q('.arr'),CX=[85,255,425,595],CY=95,RR=48,lab=['q[0]  |0⟩','q[0]  |1⟩','q[1]  |0⟩','q[1]  |1⟩'],A=[],B=[],P=[];
+CX.forEach((x,k)=>{el('text',{x:x,y:36,'text-anchor':'middle'},arr).textContent=lab[k];
+ el('circle',{cx:x,cy:CY,r:RR,fill:'none',stroke:'#888','stroke-width':0.7},arr);
+ el('line',{x1:x-RR,y1:CY,x2:x+RR,y2:CY,stroke:'#888','stroke-width':0.5,'stroke-dasharray':'3 4'},arr);
+ el('line',{x1:x,y1:CY-RR,x2:x,y2:CY+RR,stroke:'#888','stroke-width':0.5,'stroke-dasharray':'3 4'},arr);
+ el('text',{class:'m',x:x+RR+4,y:CY+4},arr).textContent='+1';
+ A.push(el('line',{x1:x,y1:CY,x2:x,y2:CY,stroke:'#D85A30','stroke-width':3,'stroke-linecap':'round','marker-end':'url(#WID_h)'},arr));
+ el('circle',{cx:x,cy:CY,r:3,fill:'#D85A30'},arr);
+ el('rect',{x:x-60,y:156,width:120,height:12,rx:3,fill:'rgba(127,127,127,.2)'},arr);
+ B.push(el('rect',{x:x-60,y:156,width:0,height:12,rx:3,fill:'#1D9E75'},arr));
+ P.push(el('text',{class:'m',x:x,y:186,'text-anchor':'middle'},arr));});
+el('line',{x1:340,y1:30,x2:340,y2:190,stroke:'#888','stroke-width':0.5},arr);
+/* ② 게이지 + cos 곡선 */
+const g=q('.gauge'),GL=40,GR=300,GY=262,gx=v=>GL+(v+1)/2*(GR-GL);
+el('line',{x1:GL,y1:GY,x2:GR,y2:GY,stroke:'#888','stroke-width':2},g);
+[[-1,'−1  (1 쪽)'],[0,'0'],[1,'+1  (0 쪽)']].forEach(([v,t])=>{el('line',{x1:gx(v),y1:GY-6,x2:gx(v),y2:GY+6,stroke:'#888'},g);
+ el('text',{class:'m',x:gx(v),y:GY+22,'text-anchor':'middle'},g).textContent=t});
+const nd=el('path',{d:'',fill:'#D85A30'},g),nv=el('text',{x:0,y:GY-18,'text-anchor':'middle','font-weight':'600'},g);
+const PL=380,PR=660,PT=228,PB=304,px=t=>PL+t/Math.PI*(PR-PL),py=v=>PT+(1-v)/2*(PB-PT);
+el('line',{x1:PL,y1:py(0),x2:PR,y2:py(0),stroke:'rgba(127,127,127,.4)'},g);
+el('line',{x1:PL,y1:PT,x2:PL,y2:PB,stroke:'#888'},g);
+el('text',{class:'m',x:PL-4,y:PT+4,'text-anchor':'end'},g).textContent='+1';el('text',{class:'m',x:PL-4,y:PB+4,'text-anchor':'end'},g).textContent='−1';
+el('text',{class:'m',x:PR,y:PB+16,'text-anchor':'end'},g).textContent='θ0 → π';el('text',{class:'m',x:PL,y:PB+16},g).textContent='0';
+const cv=el('path',{d:'',fill:'none',stroke:'#378ADD','stroke-width':2},g),dot=el('circle',{r:5,fill:'#D85A30'},g),ct=el('text',{class:'m',x:PR,y:PT-6,'text-anchor':'end'},g);
+/* ③ 막대 4개 */
+const br=q('.bars'),BX=[130,250,410,530],BY=440,BH=70,st=['00','01','10','11'],BB=[],BT=[];
+st.forEach((s,k)=>{el('rect',{x:BX[k]-35,y:BY-BH,width:70,height:BH,rx:3,fill:'rgba(127,127,127,.12)'},br);
+ BB.push(el('rect',{x:BX[k]-35,y:BY,width:70,height:0,rx:3},br));
+ el('text',{x:BX[k],y:BY+18,'text-anchor':'middle'},br).textContent=s;
+ BT.push(el('text',{class:'m',x:BX[k],y:BY-BH-6,'text-anchor':'middle'},br));});
+const gl=[el('text',{class:'m',x:0,y:BY+38,'text-anchor':'middle'},br),el('text',{class:'m',x:0,y:BY+38,'text-anchor':'middle'},br)];
+function f2(v){const r=Math.round(v*1000)/1000;return (Object.is(r,-0)?0:r).toFixed(3)}
+function draw(){const t0=+s0.value,t1=+s1.value;q('.v0').textContent=t0.toFixed(2);q('.v1').textContent=t1.toFixed(2);
+ const amp=[Math.cos(t0/2),Math.sin(t0/2),Math.cos(t1/2),Math.sin(t1/2)];
+ amp.forEach((a,k)=>{A[k].setAttribute('x2',CX[k]+RR*a);A[k].style.opacity=a<1e-3?0:1;B[k].setAttribute('width',120*a*a);P[k].textContent='진폭 '+f2(a)+' · 확률 '+Math.round(a*a*100)+'%'});
+ const p0=[amp[0]**2,amp[1]**2],p1=[amp[2]**2,amp[3]**2];
+ /* x.ctrl: q[0]=1이면 q[1] 뒤집기. pr['ab'] = q[0]=a, q[1]=b */
+ const pr={'00':p0[0]*p1[0],'01':p0[0]*p1[1],'10':p0[1]*p1[1],'11':p0[1]*p1[0]};
+ const z=obs===0?Math.cos(t0):Math.cos(t0)*Math.cos(t1);
+ const grp=s=>obs===0?s[0]:s[1];
+ st.forEach((s,k)=>{const v=pr[s];BB[k].setAttribute('y',BY-BH*v);BB[k].setAttribute('height',BH*v);
+  BB[k].setAttribute('fill',grp(s)==='0'?'#1D9E75':'#D85A30');BT[k].textContent=Math.round(v*100)+'%'});
+ q('.t2').textContent=obs===0?'② 받은 값 ⟨Z0⟩ = cos θ0':'② 받은 값 ⟨Z1⟩ = cos θ0 · cos θ1';
+ const x=gx(z);nd.setAttribute('d','M'+x+','+(GY-4)+' l-7,-12 l14,0 z');nv.setAttribute('x',x);nv.textContent=f2(z);
+ let d='';for(let i=0;i<=60;i++){const t=Math.PI*i/60,v=obs===0?Math.cos(t):Math.cos(t)*Math.cos(t1);d+=(i?'L':'M')+px(t).toFixed(1)+','+py(v).toFixed(1)}
+ cv.setAttribute('d',d);dot.setAttribute('cx',px(t0));dot.setAttribute('cy',py(z));ct.textContent=obs===0?'cos θ0':'cos θ0 · cos θ1 (θ1 고정)';
+ const zero=obs===0?['00','01']:['00','10'],one=obs===0?['10','11']:['01','11'],sz=zero.reduce((a,s)=>a+pr[s],0),so=one.reduce((a,s)=>a+pr[s],0);
+ const who=obs===0?'q[0]':'q[1]';
+ gl[0].setAttribute('x',obs===0?190:330);gl[1].setAttribute('x',obs===0?470:330);
+ gl[0].textContent=obs===0?'q[0] = 0 쪽 합 '+Math.round(sz*100)+'%':'초록 = q[1]이 0, 주황 = q[1]이 1';
+ gl[1].textContent=obs===0?'q[0] = 1 쪽 합 '+Math.round(so*100)+'%':'';
+ q('.z0').classList.toggle('on',obs===0);q('.z1').classList.toggle('on',obs===1);
+ q('.rd').innerHTML='<span class="k">읽는 법</span>ry는 화살표의 <b>길이</b>(확률)를 바꿉니다. 방향(위상)은 그대로 +1 쪽이에요. 어제 S 게이트는 길이는 두고 방향을 돌렸죠.<br>'+
+  '<span class="k">받은 값</span>⟨Z'+obs+'⟩ = '+who+'가 0일 확률 '+f2(sz)+' − 1일 확률 '+f2(so)+' = <b>'+f2(z)+'</b><br>'+
+  (obs===0?'<span class="k">해 보기</span>θ1 슬라이더를 움직여 보세요. 막대 네 개는 바뀌는데 초록 두 막대의 합은 그대로라서 ⟨Z0⟩는 꿈쩍도 안 합니다. x.ctrl은 q[0]을 보고 q[1]만 바꾸니까요.'
+   :'<span class="k">해 보기</span>이번엔 θ1을 움직이면 값이 바뀝니다. x.ctrl 때문에 q[1]의 결과에 q[0]의 정보가 섞여 들어가서 두 각도가 곱해집니다.');}
+s0.oninput=draw;s1.oninput=draw;
+R.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{s0.value=b.dataset.a;draw()});
+q('.z0').onclick=()=>{obs=0;draw()};q('.z1').onclick=()=>{obs=1;draw()};
+draw();
+"""
+    _show("t", css, body, script, {"A0": f"{a0:.2f}", "A1": f"{a1:.2f}"})
