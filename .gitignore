@@ -1,4 +1,4 @@
-# bpark
+#bpark
 .DS_Store
 
 # Byte-compiled / optimized / DLL files
@@ -224,3 +224,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Day 4 Part 3 QPU 작업 파일 (실행할 때마다 생김)
+qpu_spec_*.json
+qpu_result_*.json
+qpu_result_*.json.tmp
+qpu_job.log
