@@ -219,24 +219,25 @@ def show_memory_ladder(n=30):
   <span style="margin-left:8px">큐비트 <b class="nv"></b>개</span></div>
  <div class="bt"><button class="p16">complex128 · 16바이트 (CPU 기본)</button><button class="p8">complex64 · 8바이트 (GPU nvidia 기본)</button></div>
  <div class="rd"><span class="k">상태 수 2<sup>n</sup></span><span class="ns"></span><br><span class="k">필요한 메모리</span><span class="big mem"></span> <span class="m dbl" style="color:var(--mut)"></span></div>
- <svg width="100%" viewBox="0 0 680 150"><g class="ax"></g><rect class="bar" x="20" y="60" height="26" rx="4" fill="#D85A30" opacity=".85"/><g class="mk"></g></svg>
+ <svg width="100%" viewBox="0 0 680 185"><g class="ax"></g><rect class="bar" x="20" y="92" height="26" rx="4" fill="#D85A30" opacity=".85"/><g class="mk"></g></svg>
  <table class="tb"></table>
 </div>"""
     script = r"""
 const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
 function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
 const sl=q('input');let B=16;
-const M=[['노트북 (메모리 16 GB)',16e9],['A100 GPU 한 장 (80 GB)',80e9],['ibs-a100 서버 (메모리 566 GB)',566e9]];
+const M=[['노트북 (메모리 16 GB)',16e9,'노트북'],['A100 GPU 한 장 (80 GB)',80e9,'A100'],['ibs-a100 서버 (메모리 566 GB)',566e9,'ibs-a100'],
+ ['한강 GPU 노드 5개 (GH200 20장, GPU 메모리 1.92 TB)',20*96e9,'한강 5노드'],['한강 GPU 전체 (GH200 8,336장, GPU 메모리 800 TB)',8336*96e9,'한강 전체']];
 const U=['B','KB','MB','GB','TB','PB','EB'];
 function human(b){let i=0;while(b>=1000&&i<U.length-1){b/=1000;i++}return (b<10?b.toFixed(2):b<100?b.toFixed(1):Math.round(b).toLocaleString())+' '+U[i]}
 const x0=20,x1=660,lo=1,hi=20; /* log10 10B .. 1e20B */
 function X(b){return x0+(Math.log10(b)-lo)/(hi-lo)*(x1-x0)}
-const ax=q('.ax');el('line',{x1:x0,y1:100,x2:x1,y2:100,stroke:'#888'},ax);
+const ax=q('.ax');el('line',{x1:x0,y1:132,x2:x1,y2:132,stroke:'#888'},ax);
 [[1e3,'1 KB'],[1e6,'1 MB'],[1e9,'1 GB'],[1e12,'1 TB'],[1e15,'1 PB'],[1e18,'1 EB']].forEach(([b,t])=>{
- el('line',{x1:X(b),y1:96,x2:X(b),y2:104,stroke:'#888'},ax);const e=el('text',{x:X(b),y:120,'text-anchor':'middle',class:'m'},ax);e.textContent=t});
-const mk=q('.mk');M.forEach(([t,b],i)=>{el('line',{x1:X(b),y1:30,x2:X(b),y2:92,stroke:'#1D9E75','stroke-width':2,'stroke-dasharray':'4 3'},mk);
- const e=el('text',{x:X(b)+[-4,0,4][i],y:[44,14,44][i],'text-anchor':['end','middle','start'][i],class:'m'},mk);e.textContent=t.split(' (')[0]});
-const lab=el('text',{x:0,y:142,'text-anchor':'middle',class:'m'},q('svg'));
+ el('line',{x1:X(b),y1:128,x2:X(b),y2:136,stroke:'#888'},ax);const e=el('text',{x:X(b),y:152,'text-anchor':'middle',class:'m'},ax);e.textContent=t});
+const mk=q('.mk');M.forEach(([t,b,s],i)=>{el('line',{x1:X(b),y1:[66,48,30,48,30][i]+4,x2:X(b),y2:124,stroke:'#1D9E75','stroke-width':2,'stroke-dasharray':'4 3'},mk);
+ const e=el('text',{x:X(b)+[-4,-4,-4,4,4][i],y:[66,48,30,48,30][i],'text-anchor':['end','end','end','start','start'][i],class:'m'},mk);e.textContent=s});
+const lab=el('text',{x:0,y:176,'text-anchor':'middle',class:'m'},q('svg'));
 function maxQ(b){return Math.floor(Math.log2(b/B))}
 function draw(){const n=+sl.value,b=Math.pow(2,n)*B;
  q('.nv').textContent=n;q('.ns').textContent=(2n**BigInt(n)).toLocaleString()+' 개의 복소수';
@@ -245,7 +246,7 @@ function draw(){const n=+sl.value,b=Math.pow(2,n)*B;
  q('.p16').classList.toggle('on',B===16);q('.p8').classList.toggle('on',B===8);
  q('.tb').innerHTML=M.map(([t,c])=>{const ok=b<=c;return '<tr><td>'+t+'</td><td class="'+(ok?'ok':'no')+'">'+(ok?'✓ 들어감':'✗ 넘침')+
   '</td><td style="color:var(--mut)">최대 '+maxQ(c)+'큐비트</td></tr>'}).join('')+
-  '<tr><td colspan="3" style="color:var(--mut);padding-top:6px">※ 상태 벡터만 센 이론값입니다. 실제로는 계산용 여유 메모리가 더 필요합니다.</td></tr>';}
+  '<tr><td colspan="3" style="color:var(--mut);padding-top:6px">※ 상태 벡터만 센 이론값입니다. 실제로는 계산용 여유 메모리가 더 필요합니다.<br>※ 한강은 GPU 메모리(GH200 한 장당 HBM3 96 GB, 노드당 4장 384 GB, GPU 파티션 2,084노드 8,336장)만 셌고, 상태 벡터를 여러 GPU에 나눠 담는 분산 시뮬레이션(<code>set_target("nvidia", option="mgpu")</code>)을 가정했습니다. 노드의 CPU 메모리(LPDDR5X 480 GB)까지 더해도 1큐비트 정도만 늘어납니다. 출처: KISTI 한강 시스템 개요.</td></tr>';}
 sl.oninput=draw;q('.mn').onclick=()=>{sl.value=+sl.value-1;draw()};q('.pl').onclick=()=>{sl.value=+sl.value+1;draw()};
 q('.p16').onclick=()=>{B=16;draw()};q('.p8').onclick=()=>{B=8;draw()};
 draw();
