@@ -12,6 +12,10 @@ JupyterLab과 VS Code에서 동작하며, 추가 패키지가 필요 없습니�
     show_batch_latency(...)     하나씩 보내기와 묶어 보내기를 통신 지연에 따라 비교 (Part 2)
     show_molecule_encoding(...) 분자 특성 4개 → 각도 4개 → 큐비트, Lipinski 기준선 (Part 2)
     show_pqc_anatomy(layers)    pqc 회로를 블록별로 나눠 보기 (Part 2)
+    show_training_replay(...)   학습 되감기: 손실·정확도·분자별 예측 (Part 3)
+    show_hilbert_anatomy(mols)  16칸 확률 → ⟨Z⟩ 4개 → 고전 층 → 확률 (Part 3)
+    show_seed_spread(...)       seed만 바꾼 학습 결과의 흔들림, 반 전체 실험 (Part 3)
+    load_seed_ref()             seed 1~10으로 미리 돌린 실험 결과 불러오기
 """
 from IPython.display import HTML, display
 import json
@@ -614,3 +618,173 @@ R.querySelectorAll('button[data-l]').forEach(b=>b.onclick=()=>{L=+b.dataset.l;dr
 R.querySelectorAll('button[data-b]').forEach(b=>b.onclick=()=>{B=b.dataset.b;draw()});draw();
 """
     _show("q", css, body, script, {"LAY0": str(layers)})
+
+
+# ─────────────────────────────────────────────────────────────
+# Part 3
+# ─────────────────────────────────────────────────────────────
+def show_training_replay(history, snap_iters, acc_tr, acc_te, probs, labels, n_data=200, layers=None):
+    """학습을 되감아 보는 그림. 반복 슬라이더를 움직이면 그 시점의 손실·정확도·예측이 보인다.
+
+    history    : 손실 기록 (반복마다 하나)
+    snap_iters : θ를 저장한 반복 번호 목록
+    acc_tr, acc_te : 저장 시점마다의 학습·테스트 정확도
+    probs      : 저장 시점마다 고른 테스트 분자들의 예측 확률 (시점 수 × 분자 수)
+    labels     : 고른 테스트 분자들의 정답
+    n_data     : 반복 한 번에 보내는 분자 수 (회로 실행 횟수 계산용)
+    """
+    d = {"h": [round(float(v), 4) for v in history], "it": [int(v) for v in snap_iters],
+         "tr": [round(float(v), 3) for v in acc_tr], "te": [round(float(v), 3) for v in acc_te],
+         "p": [[round(float(v), 3) for v in row] for row in probs], "y": [int(v) for v in labels],
+         "n": int(n_data), "L": layers or ""}
+    css = r"""
+#WID input[type=range]{width:300px}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt"><button class="pl">▶ 재생</button><input type="range" min="0" value="0"><b class="iv"></b></div>
+ <svg width="100%" viewBox="0 0 680 400"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const D=DATA,g=q('.g'),sl=q('input');sl.max=D.it.length-1;
+const NI=D.h.length,hmax=Math.max(...D.h),hmin=Math.min(...D.h);
+/* 손실 */
+const A={x0:50,x1:320,y0:30,y1:170};const ax=i=>A.x0+i/(NI-1)*(A.x1-A.x0),ay=v=>A.y1-(v-hmin)/(hmax-hmin||1)*(A.y1-A.y0);
+el('text',{x:A.x0,y:18,'font-weight':'600'},g).textContent='손실 (낮을수록 좋음)';
+el('line',{x1:A.x0,y1:A.y1,x2:A.x1,y2:A.y1,stroke:'#888'},g);el('line',{x1:A.x0,y1:A.y0,x2:A.x0,y2:A.y1,stroke:'#888'},g);
+let d='';D.h.forEach((v,i)=>d+=(i?'L':'M')+ax(i).toFixed(1)+','+ay(v).toFixed(1));el('path',{d:d,fill:'none',stroke:'#888','stroke-width':1.5},g);
+const pd=el('path',{d:'',fill:'none',stroke:'#D85A30','stroke-width':2.5},g),dot=el('circle',{r:5,fill:'#D85A30'},g);
+el('text',{x:A.x1,y:A.y1+16,'text-anchor':'end',class:'m'},g).textContent='반복 '+NI;el('text',{x:A.x0,y:A.y1+16,class:'m'},g).textContent='0';
+/* 정확도 */
+const B={x0:390,x1:660,y0:30,y1:170};const bx=i=>B.x0+i/(NI-1)*(B.x1-B.x0),by=v=>B.y1-(v-0.3)/0.7*(B.y1-B.y0);
+el('text',{x:B.x0,y:18,'font-weight':'600'},g).textContent='정확도';
+el('line',{x1:B.x0,y1:B.y1,x2:B.x1,y2:B.y1,stroke:'#888'},g);el('line',{x1:B.x0,y1:B.y0,x2:B.x0,y2:B.y1,stroke:'#888'},g);
+[0.5,0.75,1].forEach(v=>{el('line',{x1:B.x0,y1:by(v),x2:B.x1,y2:by(v),stroke:'rgba(127,127,127,.25)'},g);el('text',{x:B.x0-4,y:by(v)+4,'text-anchor':'end',class:'m'},g).textContent=Math.round(v*100)+'%'});
+function line(arr,c,dash){let s='';D.it.forEach((it,i)=>s+=(i?'L':'M')+bx(it).toFixed(1)+','+by(arr[i]).toFixed(1));return el('path',{d:s,fill:'none',stroke:c,'stroke-width':2,'stroke-dasharray':dash||'',opacity:.35},g)}
+line(D.tr,'#378ADD');line(D.te,'#1D9E75','5 4');
+const ptr=el('circle',{r:5,fill:'#378ADD'},g),pte=el('circle',{r:5,fill:'#1D9E75'},g),vl=el('line',{y1:B.y0,y2:B.y1,stroke:'#D85A30','stroke-dasharray':'3 3'},g);
+el('text',{x:B.x1,y:B.y1+16,'text-anchor':'end',class:'m'},g).textContent='파랑 학습 · 초록 테스트';
+/* 분자별 예측 */
+const P0=230,TX0=150,TX1=600,tx=v=>TX0+v*(TX1-TX0),NM=D.y.length,rowh=Math.min(20,150/NM);
+el('text',{x:0,y:P0-12,'font-weight':'600'},g).textContent='테스트 분자 '+NM+'개의 예측 확률 (0.5보다 크면 "약물 유사"로 판정)';
+el('line',{x1:tx(0.5),y1:P0-4,x2:tx(0.5),y2:P0+NM*rowh,stroke:'#888','stroke-dasharray':'4 3'},g);
+el('text',{x:tx(0),y:P0+NM*rowh+14,'text-anchor':'middle',class:'m'},g).textContent='0';el('text',{x:tx(0.5),y:P0+NM*rowh+14,'text-anchor':'middle',class:'m'},g).textContent='0.5';el('text',{x:tx(1),y:P0+NM*rowh+14,'text-anchor':'middle',class:'m'},g).textContent='1';
+const MD=[];D.y.forEach((l,j)=>{const y=P0+j*rowh+rowh/2;el('text',{x:0,y:y+4,class:'m'},g).textContent='정답 '+l+(l?' (약물 유사)':' (아님)');
+ el('line',{x1:TX0,y1:y,x2:TX1,y2:y,stroke:'rgba(127,127,127,.25)'},g);MD.push(el('circle',{cy:y,r:6},g))});
+function draw(){const s=+sl.value,it=D.it[s];
+ let pp='';for(let i=0;i<=it&&i<NI;i++)pp+=(i?'L':'M')+ax(i).toFixed(1)+','+ay(D.h[i]).toFixed(1);pd.setAttribute('d',pp);
+ const hi=Math.min(it,NI-1);dot.setAttribute('cx',ax(hi));dot.setAttribute('cy',ay(D.h[hi]));
+ ptr.setAttribute('cx',bx(it));ptr.setAttribute('cy',by(D.tr[s]));pte.setAttribute('cx',bx(it));pte.setAttribute('cy',by(D.te[s]));vl.setAttribute('x1',bx(it));vl.setAttribute('x2',bx(it));
+ let ok=0;D.p[s].forEach((p,j)=>{const c=(p>0.5)===(D.y[j]===1);if(c)ok++;MD[j].setAttribute('cx',tx(p));MD[j].setAttribute('fill',c?'#1D9E75':'#D85A30')});
+ q('.iv').textContent='반복 '+it;
+ q('.rd').innerHTML='<span class="k">반복 '+it+'번까지</span>회로 실행 '+(it*D.n).toLocaleString()+'회 · 손실 '+D.h[hi].toFixed(3)+' · 학습 '+Math.round(D.tr[s]*100)+'% · 테스트 '+Math.round(D.te[s]*100)+'%<br>'+
+  '<span class="k">아래 분자들</span>초록 = 맞힘, 주황 = 틀림 ('+ok+'/'+NM+'). 재생하면 점들이 맞는 쪽으로 옮겨 가는 게 보입니다.';}
+let tm=null;q('.pl').onclick=()=>{if(tm){clearInterval(tm);tm=null;q('.pl').textContent='▶ 재생';return}
+ if(+sl.value>=+sl.max)sl.value=0;q('.pl').textContent='⏸ 멈춤';tm=setInterval(()=>{if(+sl.value>=+sl.max){clearInterval(tm);tm=null;q('.pl').textContent='▶ 재생';return}sl.value=+sl.value+1;draw()},120)};
+sl.oninput=draw;draw();
+"""
+    _show("r", css, body, script, {"DATA": json.dumps(d, ensure_ascii=False)})
+
+
+def show_hilbert_anatomy(mols):
+    """학습된 회로가 분자 하나를 16칸 확률로 바꾸고, 그것이 ⟨Z⟩ 4개 → 고전 층 → 확률이 되는 과정을 보여 준다.
+
+    mols : 분자마다 {"name", "label", "probs"(16칸, 인덱스의 0번 비트 = q0), "z"(4), "w"(4), "b", "p"} 사전 목록
+    """
+    css = r"""
+#WID table.tz{border-collapse:collapse;font-size:14px;margin-top:6px}
+#WID table.tz td,#WID table.tz th{padding:3px 12px;text-align:right;border-bottom:1px solid rgba(127,127,127,.2)}
+#WID table.tz tr.on{background:rgba(216,90,48,.12)}
+#WID .lab{display:inline-block;padding:1px 8px;border-radius:6px;color:#fff;font-weight:600}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt ms">분자 </div>
+ <div class="bt">칠하기 <button data-z="-1">전체</button><button data-z="0">Z0</button><button data-z="1">Z1</button><button data-z="2">Z2</button><button data-z="3">Z3</button></div>
+ <svg width="100%" viewBox="0 0 680 210"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const M=MOLS;let mi=0,zi=-1;const g=q('.g');
+M.forEach((m,i)=>{const b=document.createElement('button');b.textContent=m.name;b.dataset.m=i;b.onclick=()=>{mi=i;draw()};q('.ms').appendChild(b)});
+const bit=(k,i)=>(k>>i)&1,lab=k=>[0,1,2,3].map(i=>bit(k,i)).join('');
+const X0=40,W=38,BY=160,BH=130,BB=[],BT=[];
+for(let k=0;k<16;k++){const x=X0+k*W;el('rect',{x:x,y:BY-BH,width:W-8,height:BH,rx:3,fill:'rgba(127,127,127,.08)'},g);
+ BB.push(el('rect',{x:x,y:BY,width:W-8,height:0,rx:3},g));BT.push(el('text',{x:x+(W-8)/2,y:BY-BH-4,'text-anchor':'middle',class:'m'},g));
+ const t=el('text',{x:x+(W-8)/2,y:BY+16,'text-anchor':'middle'},g);t.textContent=lab(k);t.style.fontSize='11px'}
+el('text',{x:X0,y:BY+36,class:'m'},g).textContent='기저 상태 16칸 (문자열은 q0 q1 q2 q3 순서) · 막대 = 측정 확률';
+function f(v){return (Math.round(v*1000)/1000).toFixed(3)}
+function draw(){const m=M[mi],mx=Math.max(...m.probs,0.05);
+ for(let k=0;k<16;k++){const v=m.probs[k],h=BH*v/mx;BB[k].setAttribute('y',BY-h);BB[k].setAttribute('height',h);
+  BB[k].setAttribute('fill',zi<0?'#378ADD':(bit(k,zi)?'#D85A30':'#1D9E75'));BT[k].textContent=Math.round(v*100)+'%'}
+ R.querySelectorAll('.ms button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mi));
+ R.querySelectorAll('button[data-z]').forEach(b=>b.classList.toggle('on',+b.dataset.z===zi));
+ let s='';if(zi>=0){let p0=0,p1=0;m.probs.forEach((v,k)=>bit(k,zi)?p1+=v:p0+=v);
+  s='<span class="k">⟨Z'+zi+'⟩</span>q'+zi+'가 0인 칸(초록) 합 '+f(p0)+' − 1인 칸(주황) 합 '+f(p1)+' = <b>'+f(p0-p1)+'</b><br>'}
+ else s='<span class="k">읽는 법</span>Z0~Z3 버튼을 누르면 16칸이 0쪽·1쪽으로 나뉘어 칠해지고, 두 합의 차이가 ⟨Z⟩가 됩니다. Part 1 셀 14의 막대와 같은 계산이에요.<br>';
+ let rows='<tr><th></th><th>⟨Zᵢ⟩</th><th>× 가중치 wᵢ</th><th>= 기여</th></tr>',sum=m.b;
+ m.z.forEach((z,i)=>{sum+=z*m.w[i];rows+='<tr class="'+(i===zi?'on':'')+'"><td>Z'+i+'</td><td>'+f(z)+'</td><td>'+f(m.w[i])+'</td><td>'+f(z*m.w[i])+'</td></tr>'});
+ rows+='<tr><td>b</td><td></td><td></td><td>'+f(m.b)+'</td></tr><tr><th>합</th><td></td><td></td><th>'+f(sum)+'</th></tr>';
+ const ok=(m.p>0.5)===(m.label===1);
+ q('.rd').innerHTML=s+'<table class="tz">'+rows+'</table>'+
+  '<span class="k">시그모이드</span>σ('+f(sum)+') = <b>'+f(m.p)+'</b> → '+(m.p>0.5?'약물 유사로 판정':'약물 유사 아님으로 판정')+
+  ' · 정답 <span class="lab" style="background:'+(m.label?'#1D9E75':'#D85A30')+'">'+m.label+'</span> '+(ok?'✓ 맞힘':'✗ 틀림')+'<br>'+
+  '<span class="k">요점</span>회로는 16칸짜리 분포를 만들지만, 고전 층이 보는 건 그 요약인 ⟨Z⟩ 4개뿐입니다.';}
+R.querySelectorAll('button[data-z]').forEach(b=>b.onclick=()=>{zi=+b.dataset.z;draw()});draw();
+"""
+    _show("a", css, body, script, {"MOLS": json.dumps(mols, ensure_ascii=False)})
+
+
+def load_seed_ref(path=None):
+    """seed 1~10, 층 1~3으로 미리 학습한 결과(seed_ref.json)를 불러온다. 없으면 None."""
+    path = path or os.path.join(_HERE, "seed_ref.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def show_seed_spread(ref=None, mine=None, classmates=None, baseline=None):
+    """같은 모델을 시작점(seed)만 바꿔 학습했을 때 테스트 정확도가 얼마나 흔들리는지 점으로 보여 준다.
+
+    ref        : load_seed_ref() 결과 (회색 점)
+    mine       : (층 수, 테스트 정확도) 내 결과 (빨간 큰 점)
+    classmates : [(층 수, 테스트 정확도), ...] 반 친구들 결과 (파란 점). 강사가 칠판 숫자를 입력
+    baseline   : 로지스틱 회귀 테스트 정확도 (점선)
+    """
+    pts = []
+    for r in (ref or {}).get("runs", []):
+        pts.append({"L": int(r["layers"]), "a": float(r["test"]), "k": "ref"})
+    for L, a in (classmates or []):
+        pts.append({"L": int(L), "a": float(a), "k": "cls"})
+    if mine:
+        pts.append({"L": int(mine[0]), "a": float(mine[1]), "k": "me"})
+    css = ""
+    body = r"""
+<div id="WID">
+ <svg width="100%" viewBox="0 0 680 250"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const P=PTS,BL=BASE,g=q('.g');const x0=110,x1=640,lo=0.5,hi=1.0,X=a=>x0+(Math.min(Math.max(a,lo),hi)-lo)/(hi-lo)*(x1-x0),Y=L=>40+(L-1)*60;
+for(let a=0.5;a<=1.0001;a+=0.1){el('line',{x1:X(a),y1:20,x2:X(a),y2:205,stroke:'rgba(127,127,127,.2)'},g);el('text',{x:X(a),y:222,'text-anchor':'middle',class:'m'},g).textContent=Math.round(a*100)+'%'}
+el('text',{x:(x0+x1)/2,y:242,'text-anchor':'middle',class:'m'},g).textContent='테스트 정확도';
+[1,2,3].forEach(L=>{el('text',{x:0,y:Y(L)+5},g).textContent=L+'층';el('line',{x1:x0,y1:Y(L),x2:x1,y2:Y(L),stroke:'#888','stroke-width':.5},g)});
+if(BL!==null){el('line',{x1:X(BL),y1:20,x2:X(BL),y2:205,stroke:'#888','stroke-dasharray':'5 4','stroke-width':1.5},g);el('text',{x:X(BL)-4,y:16,'text-anchor':'end',class:'m'},g).textContent='로지스틱 회귀 '+Math.round(BL*100)+'%'}
+el('line',{x1:X(1),y1:20,x2:X(1),y2:205,stroke:'#1D9E75','stroke-width':1.5},g);el('text',{x:X(1)-4,y:16,'text-anchor':'end',class:'m'},g).textContent='정답 규칙 100%';
+const cnt={};P.forEach(p=>{const key=p.L+'_'+Math.round(p.a*100);cnt[key]=(cnt[key]||0)+1;const j=cnt[key]-1,dy=(j%2?1:-1)*Math.ceil(j/2)*7;
+ const c=p.k==='me'?'#D85A30':p.k==='cls'?'#378ADD':'#999';el('circle',{cx:X(p.a),cy:Y(p.L)+dy,r:p.k==='me'?8:5,fill:c,opacity:p.k==='ref'?.7:1,stroke:p.k==='me'?'#fff':'none','stroke-width':2},g)});
+let s='';[1,2,3].forEach(L=>{const a=P.filter(p=>p.L===L).map(p=>p.a);if(!a.length)return;const mn=Math.min(...a),mx=Math.max(...a),av=a.reduce((x,y)=>x+y,0)/a.length;
+ s+='<span class="k">'+L+'층 ('+a.length+'번)</span>최저 '+Math.round(mn*100)+'% · 평균 '+Math.round(av*100)+'% · 최고 '+Math.round(mx*100)+'%<br>'});
+q('.rd').innerHTML=s+'<span class="k">점 색</span>빨강 = 내 결과 · 파랑 = 반 친구들 · 회색 = seed 1~10으로 미리 돌린 결과<br>'+
+ '<span class="k">요점</span>같은 모델도 시작점에 따라 몇 %씩 흔들립니다. 한 번 돌린 숫자 하나로 "양자가 더 좋다/나쁘다"를 말할 수 없는 이유예요.';
+"""
+    _show("s", css, body, script, {"PTS": json.dumps(pts), "BASE": json.dumps(None if baseline is None else float(baseline))})
