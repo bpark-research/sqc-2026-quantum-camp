@@ -16,6 +16,7 @@ JupyterLab과 VS Code에서 동작하며, 추가 패키지가 필요 없습니�
     show_hilbert_anatomy(mols)  16칸 확률 → ⟨Z⟩ 4개 → 고전 층 → 확률 (Part 3)
     show_seed_spread(...)       seed만 바꾼 학습 결과의 흔들림, 반 전체 실험 (Part 3)
     load_seed_ref()             seed 1~10으로 미리 돌린 실험 결과 불러오기
+    show_screening(items)       후보를 점수 순으로 줄 세우고 통과 기준으로 거르기 (Part 4)
 """
 from IPython.display import HTML, display
 import json
@@ -788,3 +789,52 @@ q('.rd').innerHTML=s+'<span class="k">점 색</span>빨강 = 내 결과 · 파�
  '<span class="k">요점</span>같은 모델도 시작점에 따라 몇 %씩 흔들립니다. 한 번 돌린 숫자 하나로 "양자가 더 좋다/나쁘다"를 말할 수 없는 이유예요.';
 """
     _show("s", css, body, script, {"PTS": json.dumps(pts), "BASE": json.dumps(None if baseline is None else float(baseline))})
+
+
+# ─────────────────────────────────────────────────────────────
+# Part 4
+# ─────────────────────────────────────────────────────────────
+def show_screening(items, threshold=0.5):
+    """후보들을 점수 순으로 줄 세우고, 통과 기준을 움직여 '실험실로 보낼 후보'를 고르는 스크리닝 그림.
+
+    items : 후보마다 {"id", "q"(양자 점수), "c"(고전 점수), "truth"(규칙 정답 0/1), "src"(출처)} 사전 목록
+    threshold : 처음 통과 기준 (0 ~ 1)
+    """
+    css = r"""
+#WID input[type=range]{width:260px}
+"""
+    body = r"""
+<div id="WID">
+ <div class="bt">점수 <button data-s="q">양자 모델</button><button data-s="c">고전 모델 (로지스틱)</button>
+  <span style="width:12px"></span>통과 기준 <input type="range" min="0" max="1" step="0.01" value="TH0"> <b class="tv"></b></div>
+ <svg width="100%" viewBox="0 0 680 100"><g class="g"></g></svg>
+ <div class="rd"></div>
+</div>"""
+    script = r"""
+const R=document.getElementById('WID');const q=s=>R.querySelector(s);const NS='http://www.w3.org/2000/svg';const svg=q('svg');
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const D=ITEMS,sl=q('input');let S='q';
+const X0=170,X1=640,X=v=>X0+v*(X1-X0),RH=24,T0=30;
+function draw(){const th=+sl.value,g=q('.g');g.innerHTML='';q('.tv').textContent=th.toFixed(2);
+ R.querySelectorAll('button[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===S));
+ const L=[...D].sort((a,b)=>b[S]-a[S]),H=T0+L.length*RH+40;svg.setAttribute('viewBox','0 0 680 '+H);
+ [0,0.25,0.5,0.75,1].forEach(v=>{el('line',{x1:X(v),y1:T0-6,x2:X(v),y2:T0+L.length*RH,stroke:'rgba(127,127,127,.2)'},g);
+  el('text',{x:X(v),y:T0+L.length*RH+16,'text-anchor':'middle',class:'m'},g).textContent=v});
+ el('text',{x:X0,y:16,class:'m'},g).textContent=(S==='q'?'양자':'고전')+' 모델 점수 (약물 유사일 확률) · 막대 색 = 규칙 정답 (초록 1, 주황 0)';
+ let tp=0,fp=0,fn=0,tn=0;
+ L.forEach((d,j)=>{const y=T0+j*RH,v=d[S],pass=v>=th,good=d.truth===1;
+  if(pass&&good)tp++;else if(pass)fp++;else if(good)fn++;else tn++;
+  el('rect',{x:0,y:y,width:680,height:RH-2,fill:pass?'rgba(55,138,221,.10)':'transparent'},g);
+  const t=el('text',{x:4,y:y+16},g);t.textContent=(pass?'✓ ':'   ')+d.id;t.style.fontWeight=pass?'600':'400';
+  el('text',{x:X0-8,y:y+16,'text-anchor':'end',class:'m'},g).textContent=d.src;
+  el('rect',{x:X0,y:y+4,width:Math.max(1,X(v)-X0),height:RH-10,rx:3,fill:good?'#1D9E75':'#D85A30',opacity:pass?1:.45},g);
+  el('text',{x:X(v)+4,y:y+16,class:'m'},g).textContent=v.toFixed(2);
+  if(!pass&&good)el('text',{x:X1+4,y:y+16,'font-weight':'600'},g).textContent='놓침';
+  if(pass&&!good)el('text',{x:X1+4,y:y+16,'font-weight':'600'},g).textContent='잘못';});
+ el('line',{x1:X(th),y1:T0-10,x2:X(th),y2:T0+L.length*RH,stroke:'#378ADD','stroke-width':2.5},g);
+ q('.rd').innerHTML='<span class="k">실험실로 보냄</span>'+(tp+fp)+'개 = 진짜 좋은 후보 <b>'+tp+'</b> + 잘못 통과 <b>'+fp+'</b><br>'+
+  '<span class="k">걸러 냄</span>'+(fn+tn)+'개 = 놓친 좋은 후보 <b>'+fn+'</b> + 제대로 걸러 냄 '+tn+'<br>'+
+  '<span class="k">해 보기</span>기준을 올리면 잘못 통과가 줄지만 놓치는 후보가 늘어납니다. 양자·고전 버튼을 바꿔, 같은 기준에서 두 모델이 서로 다른 후보를 놓치는지 보세요.';}
+sl.oninput=draw;R.querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>{S=b.dataset.s;draw()});draw();
+"""
+    _show("f", css, body, script, {"ITEMS": json.dumps(items, ensure_ascii=False), "TH0": f"{float(threshold):.2f}"})
